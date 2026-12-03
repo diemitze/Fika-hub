@@ -78,6 +78,29 @@ impl Default for Settings {
     }
 }
 
+static HOST: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// Tells the data layer which server install is active, so history, raids and backups
+/// stay with their own install instead of piling into one shared pool.
+pub fn set_host(h: Option<PathBuf>) {
+    *HOST.lock().unwrap() = h;
+}
+
+/// Per-install data folder, named by a hash of the install path.
+pub fn install_dir() -> PathBuf {
+    let base = data_dir();
+    let Some(h) = HOST.lock().unwrap().clone() else { return base };
+    let norm = h.to_string_lossy().to_lowercase().replace('/', "\\");
+    let mut x: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in norm.trim_end_matches('\\').bytes() {
+        x ^= b as u64;
+        x = x.wrapping_mul(0x0100_0000_01b3);
+    }
+    let d = base.join("installs").join(format!("{x:016x}"));
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
 pub fn data_dir() -> PathBuf {
     let base = PathBuf::from(std::env::var("APPDATA").unwrap_or_else(|_| ".".into()));
     let dir = base.join("FikaHub");

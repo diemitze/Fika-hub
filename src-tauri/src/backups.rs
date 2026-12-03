@@ -4,7 +4,36 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 fn dir() -> PathBuf {
+    crate::settings::install_dir().join("backups").join("profiles")
+}
+
+/// Before backups were split per install they all lived in one shared folder.
+fn legacy_dir() -> PathBuf {
     crate::settings::data_dir().join("backups").join("profiles")
+}
+
+/// Moves old shared backups into this install when it has a profile they contain.
+pub fn adopt_legacy(host: &Path) {
+    let ids: std::collections::HashSet<String> = crate::install::profiles_dir(host)
+        .map(|d| profile_files(&d))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().to_string()))
+        .collect();
+    let (old, new) = (legacy_dir(), dir());
+    if ids.is_empty() || old == new {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(&old) else { return };
+    for e in rd.flatten() {
+        let Some(b) = std::fs::read_to_string(e.path().join("backup.json")).ok().and_then(|s| serde_json::from_str::<Backup>(&s).ok()) else {
+            continue;
+        };
+        if b.profiles.iter().any(|p| ids.contains(&p.id)) {
+            let _ = std::fs::create_dir_all(&new);
+            let _ = std::fs::rename(e.path(), new.join(e.file_name()));
+        }
+    }
 }
 
 /// Where SPT's own BackupService writes, per its backup.json.

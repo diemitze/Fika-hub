@@ -114,7 +114,7 @@ fn watch_players(core: &Core, t: &mut Tracker, lobby: Option<&fika::Lobby>) {
 }
 
 fn path() -> PathBuf {
-    crate::settings::data_dir().join("raids.jsonl")
+    crate::settings::install_dir().join("raids.jsonl")
 }
 
 pub fn start(core: Arc<Core>) {

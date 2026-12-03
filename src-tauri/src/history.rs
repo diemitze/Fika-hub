@@ -5,7 +5,7 @@ use std::path::PathBuf;
 const KEEP: usize = 3000;
 
 pub fn path() -> PathBuf {
-    crate::settings::data_dir().join("history.jsonl")
+    crate::settings::install_dir().join("history.jsonl")
 }
 
 pub fn now() -> u64 {

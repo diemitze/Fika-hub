@@ -188,6 +188,7 @@ fn set_dir(core: Ctx, kind: String, path: String) -> Result<Boot, String> {
         }
         s.save();
     }
+    bind_install(&core.settings.lock().unwrap());
     Ok(boot_info(&core))
 }
 
@@ -743,6 +744,15 @@ fn ui_state_set(ui: serde_json::Value) {
     ui_state::set(ui);
 }
 
+/// Points history, raids and backups at the active install, adopting old shared backups.
+fn bind_install(s: &Settings) {
+    let h = host_dir(s);
+    settings::set_host(h.clone());
+    if let Some(h) = h {
+        backups::adopt_legacy(&h);
+    }
+}
+
 fn main() {
     let logs = Arc::new(logs::Logs::default());
     let core = Arc::new(Core {
@@ -756,6 +766,7 @@ fn main() {
             .expect("http client"),
         sched: schedule::State::default(),
     });
+    bind_install(&core.settings.lock().unwrap());
     history::trim();
     raids::trim();
     schedule::start(core.clone());
