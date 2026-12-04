@@ -418,6 +418,20 @@ button:disabled {
   background: linear-gradient(135deg, var(--accent-2), var(--accent));
   flex: none;
 }
+.who-avatar.av,
+.who-item .who-avatar.av,
+.player .who-avatar.av {
+  background: #3b4252;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+}
+.av-sil {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .who-text {
   flex: 1;
   min-width: 0;
@@ -778,46 +792,84 @@ button:disabled {
   min-height: 0;
 }
 .raids {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 0 16px 12px;
 }
-.raid {
-  position: relative;
-  padding: 12px 14px;
-  border-radius: 12px;
+.lobby-raid {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  overflow: hidden;
 }
-.raid::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--accent);
+.lobby-raid b {
+  font: 600 14px var(--display);
+  min-width: 96px;
 }
-.raid.loading::before {
+.lobby-raid .rdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.lobby-raid.loading .rdot {
   background: var(--info);
 }
-.raid.done::before {
+.lobby-raid.done .rdot {
   background: var(--faint);
 }
-.raid b {
-  display: block;
-  font: 600 15px var(--display);
+.raid-stack {
+  flex: 1;
+  display: flex;
+  align-items: center;
 }
-.raid .raid-meta {
+.raid-stack .who-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--panel-2);
+}
+.raid-stack .who-avatar:first-child {
+  margin-left: 0;
+}
+.raid-stack .hl-host {
+  box-shadow: 0 0 0 2px var(--panel-2), 0 0 0 4px var(--info);
+}
+.raid-stack .av-more {
+  background: var(--panel-3);
   color: var(--muted);
-  font-size: 12px;
-  margin-top: 2px;
+  font-size: 11px;
 }
-.raid .raid-tags {
+.lobby-raid .raid-tags {
   display: flex;
   gap: 6px;
-  margin-top: 8px;
-  flex-wrap: wrap;
+}
+.tag svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -1px;
+  margin-right: 4px;
+}
+.rstat {
+  min-width: 56px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.rstat.live {
+  color: var(--ok);
 }
 .tag {
   font: 600 10.5px var(--sans);
@@ -834,19 +886,6 @@ button:disabled {
 .tag.live {
   color: var(--ok);
   background: rgba(63, 209, 139, 0.1);
-}
-.raid .raid-count {
-  position: absolute;
-  right: 12px;
-  top: 10px;
-  font: 700 22px var(--display);
-  color: var(--text);
-}
-.raid .raid-count small {
-  font-size: 11px;
-  color: var(--faint);
-  font-weight: 600;
-  margin-left: 3px;
 }
 .players {
   padding: 0 10px 12px;

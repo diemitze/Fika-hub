@@ -54,11 +54,15 @@ const state = {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const mapName = (id) => MAPS[(id || "").toLowerCase()] || id || "Unknown";
-const initials = (n) =>
-  (n || "?")
-    .replace(/[^A-Za-z0-9]/g, "")
-    .slice(0, 2)
-    .toUpperCase() || "?";
+
+// plain placeholder avatar: light head and shoulders on a grey disc
+function avatarHtml() {
+  return `<svg class="av-sil" viewBox="0 0 64 64"><rect width="64" height="64" fill="#b9bcc2"/><circle cx="32" cy="25" r="11" fill="#eceef1"/><path d="M10 64c1.5-13 10-20 22-20s20.5 7 22 20z" fill="#eceef1"/></svg>`;
+}
+function paintAvatar(el, n) {
+  el.innerHTML = n ? avatarHtml() : "?";
+  el.classList.toggle("av", !!n);
+}
 
 function human(n) {
   if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
@@ -537,7 +541,7 @@ async function refreshProfiles() {
 
 function renderWho() {
   const p = state.profiles.find((x) => x.id === state.profileId);
-  $("whoAvatar").textContent = p ? initials(p.nickname) : "?";
+  paintAvatar($("whoAvatar"), p ? p.nickname : null);
   $("whoName").textContent = p ? p.nickname : "No profile";
   $("whoSub").textContent = p ? `Lv ${p.level} ${p.side || ""} · ${p.username}` : "Create one in the SPT launcher";
   const players = state.profiles.filter((x) => !x.headless);
@@ -545,7 +549,7 @@ function renderWho() {
     ? players
         .map(
           (x) => `<div class="who-item ${x.id === state.profileId ? "sel" : ""}" data-id="${esc(x.id)}">
-        <div class="who-avatar">${esc(initials(x.nickname))}</div>
+        <div class="who-avatar av">${avatarHtml()}</div>
         <div><b>${esc(x.nickname)}</b><small>Lv ${x.level} · ${esc(x.username)}${x.valid ? "" : " · incomplete"}</small></div></div>`,
         )
         .join("")
@@ -824,11 +828,21 @@ function renderLobby(l) {
         .map((r) => {
           const cls = r.status === 0 ? "loading" : r.status === 2 ? "done" : "";
           const st = ["Loading", "In raid", "Finished"][r.status] || "Unknown";
-          return `<div class="raid ${cls}">
-          <div class="raid-count">${r.players}<small>${r.players === 1 ? "player" : "players"}</small></div>
+          const host = r.host || "?";
+          const mates = players.filter((p) => p.activity === 1 && p.location === r.location && p.nickname !== host);
+          const shown = [host, ...mates.map((p) => p.nickname)].slice(0, 4);
+          const more = Math.max(0, (r.players || 0) - shown.length);
+          const tip = (n, i) => esc(n) + (i === 0 ? (r.headless ? " (headless host)" : " (host)") : "");
+          const stack =
+            shown
+              .map((n, i) => `<span class="who-avatar av${i === 0 && r.headless ? " hl-host" : ""}" title="${tip(n, i)}">${avatarHtml()}</span>`)
+              .join("") + (more ? `<span class="who-avatar av-more">+${more}</span>` : "");
+          return `<div class="lobby-raid ${cls}">
+          <span class="rdot"></span>
           <b>${esc(mapName(r.location))}</b>
-          <div class="raid-meta">Started by ${esc(r.host || "?")}</div>
-          <div class="raid-tags"><span class="tag ${r.status === 1 ? "live" : ""}">${st}</span><span class="tag">${r.side === 1 ? "Scav" : "PMC"}</span>${r.headless ? '<span class="tag hl">Headless hosted</span>' : ""}</div>
+          <div class="raid-stack">${stack}</div>
+          <div class="raid-tags">${r.headless ? '<span class="tag hl"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6M12 16v4"/></svg>Headless</span>' : ""}<span class="tag">${r.side === 1 ? "Scav" : "PMC"}</span></div>
+          <span class="rstat ${r.status === 1 ? "live" : ""}">${st}</span>
         </div>`;
         })
         .join("")
@@ -840,7 +854,7 @@ function renderLobby(l) {
           const inRaid = p.activity === 1;
           const where = inRaid && p.location ? " · " + mapName(p.location) : "";
           const since = p.since ? " · " + dur(Math.max(0, Math.floor(Date.now() / 1000 - p.since))).split(" ")[0] : "";
-          return `<div class="player click" data-nick="${esc(p.nickname)}"><div class="who-avatar">${esc(initials(p.nickname))}</div>
+          return `<div class="player click" data-nick="${esc(p.nickname)}"><div class="who-avatar av">${avatarHtml()}</div>
           <div class="p-name"><b>${esc(p.nickname)}</b><small>Level ${p.level}</small></div>
           <span class="act ${inRaid ? "raid" : ""}">${ACTIVITY[p.activity] || "Unknown"}${esc(where)}${since}</span></div>`;
         })
