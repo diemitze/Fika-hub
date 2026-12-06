@@ -240,6 +240,8 @@ async function boot() {
   await restoreUi();
   if (b.hostProblem) showSetup();
   await refreshProfiles().catch(() => {});
+  refreshHealth();
+  setInterval(() => !state.status?.active && refreshHealth(), 30000);
   loadConnection();
   pollStatus();
   setInterval(pollStatus, 1000);
@@ -296,6 +298,7 @@ function applyBoot(b) {
   state.boot = b;
   state.settings = b.settings;
   const v = b.versions;
+  paintInstall(b);
   $("chipSpt").textContent = "SPT " + (v.sptHost || "?");
   $("chipFika").textContent = "Fika " + (v.fikaHost || "?");
 
@@ -528,6 +531,7 @@ $$("#modeSeg button").forEach(
       state.settings.launchMode = state.mode;
       saveSettings();
       renderMode();
+      refreshHealth();
     }),
 );
 
@@ -563,6 +567,7 @@ function renderWho() {
         $("whoMenu").hidden = true;
         renderWho();
         renderOperator();
+        refreshHealth();
       }),
   );
 }
@@ -670,6 +675,7 @@ $("btnRestartSrv").onclick = async () => {
   if (!(await confirmBox("Restart the server?", body, "Restart server"))) return;
   await call("restart_server").catch(() => {});
 };
+$("btnHeroGame").onclick = () => $("btnStartGame").onclick();
 $("btnStartGame").onclick = async () => {
   if (!state.profileId) return toast("Pick who you're playing as", true);
   await call("start_game", { profile: state.profileId }).catch(() => {});
@@ -702,6 +708,7 @@ async function pollStatus() {
   const serverUp = s.server.running && s.portOpen;
   $("link1").classList.toggle("on", serverUp && s.headless.running);
   $("link2").classList.toggle("on", serverUp && s.game.running);
+  paintRibbon();
   $("srvPort").textContent = ":" + s.port;
   $("hlRestarts").textContent = s.restarts + (s.restarts === 1 ? " restart" : " restarts");
   $("hlRestarts").style.color = s.restarts ? "var(--warn)" : "";
@@ -711,6 +718,8 @@ async function pollStatus() {
   paintHeadlessPower(s);
   if (state.page === "history") paintBkBar();
   $("btnStartGame").disabled = !s.active || s.game.running || !state.boot?.playerDir;
+  // stack still up with the game closed: offer a restart right where the eye lands
+  $("btnHeroGame").hidden = $("btnStartGame").disabled || noGame(s.mode) || s.progress < 100;
 
   // while running, the selector shows what is actually running
   const shown = s.active && s.mode ? s.mode : state.mode;
@@ -820,8 +829,8 @@ function renderLobby(l) {
   const raids = l?.raids || [];
   const players = l?.players || [];
   $("fikaSrvVer").textContent = l?.online ? "Fika server " + (l.version || "?") : "server offline";
-  $("raidCount").textContent = raids.length;
-  $("onlineCount").textContent = players.length;
+  countTo($("raidCount"), raids.length);
+  countTo($("onlineCount"), players.length);
 
   $("raidList").innerHTML = raids.length
     ? raids
@@ -2031,6 +2040,60 @@ function cfgRefresh() {
 }
 $$("#cfgView button").forEach((b) => (b.onclick = () => setCfgView(b.dataset.view)));
 
+// ============================ hero, ribbon, health glow ============================
+
+// each install gets its own hue, taken from its folder path
+function paintInstall(b) {
+  const dir = b.hostDir || b.playerDir || "";
+  const name = dir.split(/[\\/]/).filter(Boolean).pop() || "No install";
+  let h = 0;
+  for (const c of dir.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  document.documentElement.style.setProperty("--inst", `hsl(${h % 360} 85% 62%)`);
+  $("chipInst").lastElementChild.textContent = name;
+  $("heroInst").textContent = name;
+  const v = b.versions;
+  const bits = [v.sptHost && "SPT " + v.sptHost, v.fikaHost && "Fika " + v.fikaHost, b.settings.backupOnLaunch && "Backups on"];
+  $("heroSub").textContent = bits.filter(Boolean).join("  ·  ") || "Pick an install in Settings";
+}
+
+function paintRibbon() {
+  $$("#ribbon .rb-node").forEach((n) => {
+    const src = $(n.dataset.k);
+    const st = ["on", "wait", "ext", "off"].find((c) => src.classList.contains(c)) || "off";
+    n.className = "rb-node " + st;
+    n.lastElementChild.textContent = src.querySelector(".node-state").textContent;
+  });
+  $$("#ribbon .rb-link").forEach((l) => l.classList.toggle("on", $(l.dataset.l).classList.contains("on")));
+}
+
+let healthBusy = false;
+async function refreshHealth() {
+  if (healthBusy) return;
+  healthBusy = true;
+  try {
+    const list = await invoke("health_check", { mode: state.mode, profile: noGame(state.mode) ? null : state.profileId });
+    const bad = list.filter((c) => c.level === "bad").length;
+    const warn = list.filter((c) => c.level === "warn").length;
+    $("goBtn").dataset.health = bad ? "bad" : warn ? "warn" : "ok";
+    $("goBtn").title = bad ? `${plural(bad, "problem")} to fix` : warn ? `${plural(warn, "warning")}` : "All checks passed";
+  } catch {
+    delete $("goBtn").dataset.health;
+  }
+  healthBusy = false;
+}
+
+function countTo(el, to) {
+  const from = parseInt(el.textContent, 10) || 0;
+  if (from === to) return (el.textContent = to);
+  clearInterval(el._t);
+  let n = from;
+  el._t = setInterval(() => {
+    n += n < to ? 1 : -1;
+    el.textContent = n;
+    if (n === to) clearInterval(el._t);
+  }, 70);
+}
+
 // ============================ setup check ============================
 
 let checkResolve = null;
@@ -2073,6 +2136,7 @@ async function runChecks(forLaunch) {
 
 function closeChecks(launch) {
   $("checks").hidden = true;
+  refreshHealth();
   if (checkResolve) {
     checkResolve(launch);
     checkResolve = null;

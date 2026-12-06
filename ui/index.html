@@ -20,6 +20,7 @@
           <span class="pill-meta" id="stackPillMeta" hidden></span>
         </div>
         <div class="titlebar-chips" data-tauri-drag-region>
+          <span class="chip inst" id="chipInst" title="Install this launcher is running from"><i></i><span>-</span></span>
           <span class="chip" id="chipSpt">SPT</span>
           <span class="chip" id="chipFika">Fika</span>
         </div>
@@ -100,6 +101,21 @@
       <main>
         <!-- ======================= DASHBOARD ======================= -->
         <section class="page active" id="page-dashboard">
+          <div class="hero-head card" id="heroHead">
+            <div class="hero-id">
+              <b id="heroInst">-</b>
+              <small id="heroSub">-</small>
+            </div>
+            <div class="ribbon" id="ribbon">
+              <div class="rb-node off" data-k="nodeServer"><i></i><b>Server</b><small>Offline</small></div>
+              <div class="rb-link" data-l="link1"></div>
+              <div class="rb-node off" data-k="nodeHeadless"><i></i><b>Headless</b><small>Offline</small></div>
+              <div class="rb-link" data-l="link2"></div>
+              <div class="rb-node off" data-k="nodeGame"><i></i><b>Game</b><small>Offline</small></div>
+            </div>
+            <button class="primary sm hero-game" id="btnHeroGame" title="Start your game again, the server and headless are still up" hidden>Start game</button>
+          </div>
+
           <div class="command card">
             <div class="cmd-block cmd-mode">
               <div class="label">Launch mode</div>

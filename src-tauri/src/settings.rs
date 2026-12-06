@@ -88,8 +88,14 @@ pub fn set_host(h: Option<PathBuf>) {
 
 /// Per-install data folder, named by a hash of the install path.
 pub fn install_dir() -> PathBuf {
+    match HOST.lock().unwrap().clone() {
+        Some(h) => dir_for(&h),
+        None => data_dir(),
+    }
+}
+
+fn dir_for(h: &std::path::Path) -> PathBuf {
     let base = data_dir();
-    let Some(h) = HOST.lock().unwrap().clone() else { return base };
     let norm = h.to_string_lossy().to_lowercase().replace('/', "\\");
     let mut x: u64 = 0xcbf2_9ce4_8422_2325;
     for b in norm.trim_end_matches('\\').bytes() {
@@ -129,8 +135,20 @@ fn merge_into(old: &std::path::Path, new: &std::path::Path) {
     let _ = std::fs::remove_dir(old);
 }
 
+/// A launcher sitting inside a server install keeps its own settings, so each copy
+/// remembers its own game folder. Anywhere else uses the shared file.
 fn path() -> PathBuf {
-    data_dir().join("settings.json")
+    let shared = data_dir().join("settings.json");
+    let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)) else { return shared };
+    if crate::install::host_problem(&exe).is_some() {
+        return shared;
+    }
+    let own = dir_for(&exe).join("settings.json");
+    if !own.exists() && shared.exists() {
+        // first run of this copy: start from the shared settings
+        let _ = std::fs::copy(&shared, &own);
+    }
+    own
 }
 
 impl Settings {

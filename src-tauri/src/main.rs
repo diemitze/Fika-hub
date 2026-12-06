@@ -862,6 +862,7 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 // hidden in the config so the restored size doesn't visibly jump
                 ui_state::restore(&w);
+                ui_state::watch(w.clone());
                 let _ = w.show();
                 let _ = w.set_focus();
             }

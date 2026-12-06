@@ -56,7 +56,47 @@ pub fn set(ui: Value) {
 static GAME_UP: AtomicBool = AtomicBool::new(false);
 
 pub fn set_game_up(up: bool) {
-    GAME_UP.store(up, Relaxed);
+    if GAME_UP.swap(up, Relaxed) != up {
+        // the window can get shoved as the game starts or exits, so keep guarding a bit longer
+        guard(15);
+        recheck();
+    }
+}
+
+static GUARD_UNTIL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Treat the window as being shoved around for the next few seconds, e.g. while the game launches.
+pub fn guard(secs: u64) {
+    GUARD_UNTIL.store(now_ms() + secs * 1000, Relaxed);
+}
+
+fn guarding() -> bool {
+    GAME_UP.load(Relaxed) || now_ms() < GUARD_UNTIL.load(Relaxed)
+}
+
+static WIN: Mutex<Option<WebviewWindow>> = Mutex::new(None);
+
+pub fn watch(w: WebviewWindow) {
+    *WIN.lock().unwrap() = Some(w);
+}
+
+/// A few one-off checks right after the game starts or exits, when Windows does the shoving.
+pub fn recheck() {
+    std::thread::spawn(|| {
+        for wait in [1, 2, 3, 4, 5] {
+            std::thread::sleep(std::time::Duration::from_secs(wait));
+            let w = WIN.lock().unwrap().clone();
+            if let Some(w) = w {
+                if !w.is_focused().unwrap_or(false) {
+                    snap_now(&w.as_ref().window());
+                }
+            }
+        }
+    });
 }
 
 /// Called on move and resize. Keeps the last normal size while maximized so un-maximizing lands right.
@@ -66,7 +106,7 @@ pub fn track(w: &tauri::Window) {
     }
     // with the game up, only a drag the user made counts, and that needs focus. Tarkov's
     // shoves happen while the window is in the background, so they never become "home".
-    if GAME_UP.load(Relaxed) && !w.is_focused().unwrap_or(false) {
+    if guarding() && !w.is_focused().unwrap_or(false) {
         return;
     }
     let max = w.is_maximized().unwrap_or(false);
@@ -108,37 +148,41 @@ pub fn restore(w: &WebviewWindow) {
 
 /// On focus while the game runs, puts the window back on the screen it was saved on.
 pub fn snap_back(w: &tauri::Window) {
-    if !GAME_UP.load(Relaxed) {
+    if !guarding() {
         return;
     }
     let w = w.clone();
     // let the restore from minimized settle before reading where it landed
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(250));
-        let Some(g) = with(|f| f.window) else { return };
-        if w.is_minimized().unwrap_or(false) {
-            return;
-        }
-        let (cx, cy) = (g.x + g.w as i32 / 2, g.y + g.h as i32 / 2);
-        let contains = |m: &tauri::Monitor| {
-            let (p, s) = (m.position(), m.size());
-            cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
-        };
-        let monitors = w.available_monitors().unwrap_or_default();
-        let Some(home) = monitors.iter().find(|m| contains(m)) else {
-            return;
-        };
-        let Ok(Some(now)) = w.current_monitor() else { return };
-        if now.position() == home.position() {
-            return;
-        }
-        let was_max = w.is_maximized().unwrap_or(false);
-        if was_max {
-            let _ = w.unmaximize();
-        }
-        let _ = w.set_position(PhysicalPosition::new(g.x, g.y));
-        if g.max || was_max {
-            let _ = w.maximize();
-        }
+        snap_now(&w);
     });
+}
+
+fn snap_now(w: &tauri::Window) {
+    let Some(g) = with(|f| f.window) else { return };
+    if w.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let (cx, cy) = (g.x + g.w as i32 / 2, g.y + g.h as i32 / 2);
+    let contains = |m: &tauri::Monitor| {
+        let (p, s) = (m.position(), m.size());
+        cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
+    };
+    let monitors = w.available_monitors().unwrap_or_default();
+    let Some(home) = monitors.iter().find(|m| contains(m)) else {
+        return;
+    };
+    let Ok(Some(now)) = w.current_monitor() else { return };
+    if now.position() == home.position() {
+        return;
+    }
+    let was_max = w.is_maximized().unwrap_or(false);
+    if was_max {
+        let _ = w.unmaximize();
+    }
+    let _ = w.set_position(PhysicalPosition::new(g.x, g.y));
+    if g.max || was_max {
+        let _ = w.maximize();
+    }
 }

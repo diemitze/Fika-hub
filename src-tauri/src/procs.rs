@@ -616,6 +616,8 @@ pub fn game_running(core: &Core) -> bool {
 
 pub fn start_game(core: &Arc<Core>, my: u64, player: &Path, profile: &str, addr: &str) -> Result<(), String> {
     let mode = core.settings.lock().unwrap().display_mode.clone();
+    crate::ui_state::guard(30);
+    crate::ui_state::recheck();
     apply_display_mode(player, &mode);
     let child = spawn_eft(player, &backend_args(profile, addr), false)?;
     *core.stack.game.lock().unwrap() = Some(child);
