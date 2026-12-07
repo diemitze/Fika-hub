@@ -2980,8 +2980,7 @@ function gearTile(d, slot) {
   const g = d.gear.find((x) => x.slot === slot);
   const label = SLOT_LABEL[slot];
   if (!g) return `<div class="gear empty"><small>${label}</small><span>Empty</span></div>`;
-  const img = g.icon ? `<img src="${g.icon}" alt="" />` : `<i class="gear-ph"></i>`;
-  return `<div class="gear" title="${esc(g.name)}">${img}<div class="gear-t"><small>${label}</small><b>${esc(g.name)}</b>${g.value ? `<em>${rub(g.value)}</em>` : ""}</div></div>`;
+  return `<div class="gear" title="${esc(g.name)}"><div class="gear-t"><small>${label}</small><b>${esc(g.name)}</b>${g.value ? `<em>${rub(g.value)}</em>` : ""}</div></div>`;
 }
 
 function renderDoll(d) {

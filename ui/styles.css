@@ -3605,25 +3605,12 @@ button.primary:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 78px;
+  min-height: 56px;
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--bg-2);
   border: 1px solid var(--line);
   min-width: 0;
-}
-.gear img {
-  width: 58px;
-  height: 58px;
-  flex: none;
-  object-fit: contain;
-}
-.gear-ph {
-  width: 58px;
-  height: 58px;
-  flex: none;
-  border-radius: 8px;
-  background: var(--panel-3);
 }
 .gear-t {
   display: flex;

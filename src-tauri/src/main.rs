@@ -620,8 +620,7 @@ async fn profile_stats(core: Ctx<'_>, id: String) -> Result<profile_detail::Deta
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Bad profile id.".into());
     }
-    let web = core.web.clone();
-    tauri::async_runtime::spawn_blocking(move || profile_detail::detail(&host, &id, &web))
+    tauri::async_runtime::spawn_blocking(move || profile_detail::detail(&host, &id))
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "That profile couldn't be read.".into())

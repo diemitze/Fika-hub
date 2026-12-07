@@ -54,7 +54,6 @@ pub struct Gear {
     pub slot: String,
     pub name: String,
     pub value: i64,
-    pub icon: Option<String>,
 }
 
 #[derive(Serialize, Default)]
@@ -158,76 +157,6 @@ impl Db {
     }
 }
 
-fn icon_dir() -> PathBuf {
-    crate::settings::data_dir().join("icons")
-}
-
-/// Item pictures from tarkov.dev, cached on disk; only template ids are sent.
-fn icons(web: &reqwest::Client, tpls: &[String]) -> HashMap<String, String> {
-    use base64::Engine;
-    let dir = icon_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    let week = std::time::Duration::from_secs(7 * 86400);
-    let valid = |t: &str| t.len() == 24 && t.chars().all(|c| c.is_ascii_hexdigit());
-    let mut todo = vec![];
-    for t in tpls.iter().filter(|t| valid(t)) {
-        let miss = dir.join(format!("{t}.none"));
-        let fresh = std::fs::metadata(&miss)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|m| m.elapsed().ok())
-            .is_some_and(|e| e < week);
-        if !dir.join(format!("{t}.webp")).exists() && !fresh {
-            todo.push(t.clone());
-        }
-    }
-    if !todo.is_empty() {
-        tauri::async_runtime::block_on(async {
-            let tasks: Vec<_> = todo
-                .iter()
-                .map(|t| {
-                    let (web, t, dir) = (web.clone(), t.clone(), dir.clone());
-                    tauri::async_runtime::spawn(async move {
-                        let url = format!("https://assets.tarkov.dev/{t}-512.webp");
-                        let mut missing = false;
-                        let body = match web.get(url).timeout(std::time::Duration::from_secs(6)).send().await {
-                            Ok(r) if r.status().is_success() => r.bytes().await.ok(),
-                            Ok(r) => {
-                                missing = r.status().as_u16() == 404;
-                                None
-                            }
-                            _ => None,
-                        };
-                        match body.filter(|b| b.len() > 12 && b.len() < 400_000 && &b[..4] == b"RIFF") {
-                            Some(b) => {
-                                let _ = std::fs::write(dir.join(format!("{t}.webp")), b);
-                            }
-                            // only a real 404 is remembered, a timeout or offline start is retried next time
-                            None if missing => {
-                                let _ = std::fs::write(dir.join(format!("{t}.none")), b"");
-                            }
-                            None => {}
-                        }
-                    })
-                })
-                .collect();
-            for t in tasks {
-                let _ = t.await;
-            }
-        });
-    }
-    let mut out = HashMap::new();
-    for t in tpls.iter().filter(|t| valid(t)) {
-        if let Ok(b) = std::fs::read(dir.join(format!("{t}.webp"))) {
-            out.insert(
-                t.clone(),
-                format!("data:image/webp;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)),
-            );
-        }
-    }
-    out
-}
-
 fn grouped(n: i64) -> String {
     let digits = n.abs().to_string();
     let mut out = String::new();
@@ -255,7 +184,7 @@ fn nice_name(raw: &str) -> String {
     out
 }
 
-pub fn detail(host: &Path, id: &str, web: &reqwest::Client) -> Option<Detail> {
+pub fn detail(host: &Path, id: &str) -> Option<Detail> {
     let path = crate::install::profiles_dir(host)?.join(format!("{id}.json"));
     let mut profile = read(&path)?;
     let root: Value = serde_json::from_reader(std::io::BufReader::new(std::fs::File::open(&path).ok()?)).ok()?;
@@ -485,7 +414,6 @@ pub fn detail(host: &Path, id: &str, web: &reqwest::Client) -> Option<Detail> {
         "Scabbard",
     ];
     let mut gear: Vec<Gear> = vec![];
-    let mut tpls = vec![];
     for slot in order {
         let Some(it) = items.iter().find(|i| {
             i.get("parentId").and_then(|v| v.as_str()) == Some(equip_id) && i.get("slotId").and_then(|v| v.as_str()) == Some(slot)
@@ -494,17 +422,11 @@ pub fn detail(host: &Path, id: &str, web: &reqwest::Client) -> Option<Detail> {
         };
         let tpl = it.get("_tpl").and_then(|v| v.as_str()).unwrap_or("");
         let iid = it.get("_id").and_then(|v| v.as_str()).unwrap_or("");
-        tpls.push(tpl.to_string());
         gear.push(Gear {
             slot: slot.into(),
             name: db.item(tpl),
             value: slot_value.get(iid).copied().unwrap_or(0),
-            icon: Some(tpl.to_string()),
         });
-    }
-    let pics = icons(web, &tpls);
-    for g in &mut gear {
-        g.icon = g.icon.take().and_then(|t| pics.get(&t).cloned());
     }
 
     let quest_list = pmc

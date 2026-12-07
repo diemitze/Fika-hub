@@ -812,9 +812,8 @@ dependencies = [
 
 [[package]]
 name = "fika-hub"
-version = "2.2.0"
+version = "2.2.1"
 dependencies = [
- "base64 0.22.1",
  "flate2",
  "reqwest 0.12.28",
  "roxmltree",
