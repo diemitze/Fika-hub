@@ -338,22 +338,33 @@ fn status_payload(core: &Core, online: bool, last_online: Option<u64>, events: &
     let l = lobby(core).unwrap_or_default();
     let (in_raid, in_menus): (Vec<&fika::Player>, Vec<&fika::Player>) = l.players.iter().partition(|p| p.activity == 1);
 
-    let mut sub = vec![];
-    if let Some(up) = crate::procs::server_uptime(core) {
-        sub.push(format!("Up for {}", short_dur(up)));
+    // the plugin version players need to match, not the server mod's own (separate) number
+    let (host, headless) = {
+        let st = core.settings.lock().unwrap();
+        (crate::host_dir(&st), crate::headless_dir(&st))
+    };
+    let mut ver = vec![];
+    if let Some(v) = headless
+        .as_deref()
+        .or(host.as_deref())
+        .and_then(install::fika_version)
+        .or(l.version.clone())
+    {
+        ver.push(format!("Fika {v}"));
     }
-    if let Some(v) = &l.version {
-        sub.push(format!("Fika {v}"));
-    }
-    let host = crate::host_dir(&core.settings.lock().unwrap());
     if let Some(v) = host.as_deref().and_then(install::spt_version) {
-        sub.push(format!("SPT {v}"));
+        ver.push(format!("SPT {v}"));
     }
+    ver.push("Last updated".into());
 
-    let mut fields = vec![
+    let mut fields = vec![];
+    if let Some(up) = crate::procs::server_uptime(core) {
+        fields.push(json!({ "name": "Uptime", "value": short_dur(up), "inline": true }));
+    }
+    fields.extend([
         json!({ "name": "In raid", "value": in_raid.len().to_string(), "inline": true }),
         json!({ "name": "In menus", "value": in_menus.len().to_string(), "inline": true }),
-    ];
+    ]);
     let next = core.sched.next_restart.load(SeqCst);
     if next > 0 {
         fields.push(json!({ "name": "Next restart", "value": format!("<t:{next}:R>"), "inline": true }));
@@ -397,16 +408,18 @@ fn status_payload(core: &Core, online: bool, last_online: Option<u64>, events: &
         n => format!("● Online · {}", plural(n, "player")),
     };
     let base = if l.players.is_empty() {
-        with_quip("Empty", &sub.join(" · "))
+        with_quip("Empty", "")
     } else {
-        sub.join(" · ")
+        String::new()
     };
     let (desc, color) = match banner(events) {
         Some((b, c)) => (
             format!(
                 "{b}
 {base}"
-            ),
+            )
+            .trim()
+            .to_string(),
             c,
         ),
         None => (base, GREEN),
@@ -418,7 +431,7 @@ fn status_payload(core: &Core, online: bool, last_online: Option<u64>, events: &
             "color": color,
             "description": desc,
             "fields": fields,
-            "footer": { "text": "Fika Hub · Last updated" },
+            "footer": { "text": ver.join(" · ") },
             "timestamp": iso_utc(now),
         }]
     })
