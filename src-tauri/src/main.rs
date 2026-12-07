@@ -551,6 +551,57 @@ async fn discord_test(core: Ctx<'_>) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Same as the SPT launcher's "Clean temp files": EFT's own cache under %LOCALAPPDATA%\Temp.
+#[tauri::command(async)]
+fn clear_cache(core: Ctx) -> Result<String, String> {
+    if procs::game_running(&core) {
+        return Err("Close the game first.".into());
+    }
+    let root = std::env::var_os("LOCALAPPDATA")
+        .map(|p| {
+            std::path::PathBuf::from(p)
+                .join("Temp")
+                .join("Battlestate Games")
+                .join("EscapeFromTarkov")
+        })
+        .ok_or("Can't find the temp folder.")?;
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return Ok("Nothing to clear.".into());
+    };
+    let (mut freed, mut failed) = (0u64, 0usize);
+    for e in entries.flatten() {
+        let p = e.path();
+        let size = walk_size(&p);
+        let ok = if p.is_dir() {
+            std::fs::remove_dir_all(&p)
+        } else {
+            std::fs::remove_file(&p)
+        }
+        .is_ok();
+        if ok {
+            freed += size;
+        } else {
+            failed += 1;
+        }
+    }
+    let mb = freed as f64 / 1_048_576.0;
+    Ok(if failed > 0 {
+        format!("Cleared {mb:.1} MB, {failed} item(s) were in use and kept.")
+    } else {
+        format!("Cleared {mb:.1} MB.")
+    })
+}
+
+fn walk_size(p: &std::path::Path) -> u64 {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.is_dir() => std::fs::read_dir(p)
+            .map(|d| d.flatten().map(|e| walk_size(&e.path())).sum())
+            .unwrap_or(0),
+        Ok(m) => m.len(),
+        Err(_) => 0,
+    }
+}
+
 #[tauri::command]
 fn notify_test() {
     notify::test();
@@ -569,7 +620,8 @@ async fn profile_stats(core: Ctx<'_>, id: String) -> Result<profile_detail::Deta
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err("Bad profile id.".into());
     }
-    tauri::async_runtime::spawn_blocking(move || profile_detail::detail(&host, &id))
+    let web = core.web.clone();
+    tauri::async_runtime::spawn_blocking(move || profile_detail::detail(&host, &id, &web))
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "That profile couldn't be read.".into())
@@ -816,6 +868,7 @@ fn main() {
             connection_info,
             check_reach,
             notify_test,
+            clear_cache,
             stop_headless,
             start_headless,
             history,

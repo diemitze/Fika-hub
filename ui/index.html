@@ -101,21 +101,6 @@
       <main>
         <!-- ======================= DASHBOARD ======================= -->
         <section class="page active" id="page-dashboard">
-          <div class="hero-head card" id="heroHead">
-            <div class="hero-id">
-              <b id="heroInst">-</b>
-              <small id="heroSub">-</small>
-            </div>
-            <div class="ribbon" id="ribbon">
-              <div class="rb-node off" data-k="nodeServer"><i></i><b>Server</b><small>Offline</small></div>
-              <div class="rb-link" data-l="link1"></div>
-              <div class="rb-node off" data-k="nodeHeadless"><i></i><b>Headless</b><small>Offline</small></div>
-              <div class="rb-link" data-l="link2"></div>
-              <div class="rb-node off" data-k="nodeGame"><i></i><b>Game</b><small>Offline</small></div>
-            </div>
-            <button class="primary sm hero-game" id="btnHeroGame" title="Start your game again, the server and headless are still up" hidden>Start game</button>
-          </div>
-
           <div class="command card">
             <div class="cmd-block cmd-mode">
               <div class="label">Launch mode</div>
@@ -739,6 +724,12 @@
                 <button data-display="Borderless Fullscreen"><b>Borderless</b></button>
                 <button data-display="Fullscreen"><b>Fullscreen</b></button>
               </div>
+            </div>
+
+            <div class="card set-card">
+              <h3>Game cache</h3>
+              <p class="muted small">Clears EFT's temp files, the same as "Clean temp files" in the SPT launcher. Fixes stale icons and odd loading problems.</p>
+              <button class="ghost sm" id="clearCache">Clear cache</button>
             </div>
 
             <div class="card set-card">

@@ -26,7 +26,10 @@ pub fn adopt_legacy(host: &Path) {
     }
     let Ok(rd) = std::fs::read_dir(&old) else { return };
     for e in rd.flatten() {
-        let Some(b) = std::fs::read_to_string(e.path().join("backup.json")).ok().and_then(|s| serde_json::from_str::<Backup>(&s).ok()) else {
+        let Some(b) = std::fs::read_to_string(e.path().join("backup.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Backup>(&s).ok())
+        else {
             continue;
         };
         if b.profiles.iter().any(|p| ids.contains(&p.id)) {

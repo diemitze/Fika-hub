@@ -139,7 +139,9 @@ fn merge_into(old: &std::path::Path, new: &std::path::Path) {
 /// remembers its own game folder. Anywhere else uses the shared file.
 fn path() -> PathBuf {
     let shared = data_dir().join("settings.json");
-    let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)) else { return shared };
+    let Some(exe) = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)) else {
+        return shared;
+    };
     if crate::install::host_problem(&exe).is_some() {
         return shared;
     }

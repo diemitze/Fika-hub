@@ -675,7 +675,7 @@ $("btnRestartSrv").onclick = async () => {
   if (!(await confirmBox("Restart the server?", body, "Restart server"))) return;
   await call("restart_server").catch(() => {});
 };
-$("btnHeroGame").onclick = () => $("btnStartGame").onclick();
+
 $("btnStartGame").onclick = async () => {
   if (!state.profileId) return toast("Pick who you're playing as", true);
   await call("start_game", { profile: state.profileId }).catch(() => {});
@@ -708,7 +708,6 @@ async function pollStatus() {
   const serverUp = s.server.running && s.portOpen;
   $("link1").classList.toggle("on", serverUp && s.headless.running);
   $("link2").classList.toggle("on", serverUp && s.game.running);
-  paintRibbon();
   $("srvPort").textContent = ":" + s.port;
   $("hlRestarts").textContent = s.restarts + (s.restarts === 1 ? " restart" : " restarts");
   $("hlRestarts").style.color = s.restarts ? "var(--warn)" : "";
@@ -718,8 +717,6 @@ async function pollStatus() {
   paintHeadlessPower(s);
   if (state.page === "history") paintBkBar();
   $("btnStartGame").disabled = !s.active || s.game.running || !state.boot?.playerDir;
-  // stack still up with the game closed: offer a restart right where the eye lands
-  $("btnHeroGame").hidden = $("btnStartGame").disabled || noGame(s.mode) || s.progress < 100;
 
   // while running, the selector shows what is actually running
   const shown = s.active && s.mode ? s.mode : state.mode;
@@ -2040,7 +2037,7 @@ function cfgRefresh() {
 }
 $$("#cfgView button").forEach((b) => (b.onclick = () => setCfgView(b.dataset.view)));
 
-// ============================ hero, ribbon, health glow ============================
+// ============================ install hue, health glow ============================
 
 // each install gets its own hue, taken from its folder path
 function paintInstall(b) {
@@ -2050,20 +2047,6 @@ function paintInstall(b) {
   for (const c of dir.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   document.documentElement.style.setProperty("--inst", `hsl(${h % 360} 85% 62%)`);
   $("chipInst").lastElementChild.textContent = name;
-  $("heroInst").textContent = name;
-  const v = b.versions;
-  const bits = [v.sptHost && "SPT " + v.sptHost, v.fikaHost && "Fika " + v.fikaHost, b.settings.backupOnLaunch && "Backups on"];
-  $("heroSub").textContent = bits.filter(Boolean).join("  ·  ") || "Pick an install in Settings";
-}
-
-function paintRibbon() {
-  $$("#ribbon .rb-node").forEach((n) => {
-    const src = $(n.dataset.k);
-    const st = ["on", "wait", "ext", "off"].find((c) => src.classList.contains(c)) || "off";
-    n.className = "rb-node " + st;
-    n.lastElementChild.textContent = src.querySelector(".node-state").textContent;
-  });
-  $$("#ribbon .rb-link").forEach((l) => l.classList.toggle("on", $(l.dataset.l).classList.contains("on")));
 }
 
 let healthBusy = false;
@@ -2841,6 +2824,16 @@ async function loadNextRestart() {
   $("nextRestartText").textContent = t ? `Next restart ${when(t)}.` : "Local time on this PC.";
 }
 
+$("clearCache").onclick = async () => {
+  $("clearCache").disabled = true;
+  try {
+    toast(await invoke("clear_cache"));
+  } catch (e) {
+    toast(String(e), true);
+  }
+  $("clearCache").disabled = false;
+};
+
 $("discordTest").onclick = async () => {
   $("discordTest").disabled = true;
   try {
@@ -2943,6 +2936,7 @@ async function openStats(id, live, nick) {
     return;
   }
   $("statsBody").innerHTML = renderStats(d, live);
+  wireCompare(d);
 }
 
 function liveText(p) {
@@ -2958,35 +2952,173 @@ function barList(title, bars, cls) {
     .join("")}</div>`;
 }
 
+const SLOT_LABEL = {
+  Headwear: "Headwear",
+  Earpiece: "Headset",
+  FaceCover: "Face cover",
+  Eyewear: "Eyewear",
+  ArmorVest: "Body armor",
+  TacticalVest: "Rig",
+  Backpack: "Backpack",
+  FirstPrimaryWeapon: "Primary",
+  SecondPrimaryWeapon: "Secondary",
+  Holster: "Sidearm",
+  Scabbard: "Melee",
+};
+const DOLL_LEFT = ["Headwear", "FaceCover", "Eyewear", "Earpiece"];
+const DOLL_RIGHT = ["ArmorVest", "TacticalVest", "Backpack", "Scabbard"];
+const DOLL_BOTTOM = ["FirstPrimaryWeapon", "SecondPrimaryWeapon", "Holster"];
+const rub = (n) => "₽ " + human(n || 0);
+
+function gearTile(d, slot) {
+  const g = d.gear.find((x) => x.slot === slot);
+  const label = SLOT_LABEL[slot];
+  if (!g) return `<div class="gear empty"><small>${label}</small><span>Empty</span></div>`;
+  const img = g.icon ? `<img src="${g.icon}" alt="" />` : `<i class="gear-ph"></i>`;
+  return `<div class="gear" title="${esc(g.name)}">${img}<div class="gear-t"><small>${label}</small><b>${esc(g.name)}</b>${g.value ? `<em>${rub(g.value)}</em>` : ""}</div></div>`;
+}
+
+function renderDoll(d) {
+  const col = (slots) => slots.map((s) => gearTile(d, s)).join("");
+  return `<div class="doll">
+    <div class="doll-col">${col(DOLL_LEFT)}</div>
+    <svg class="doll-fig" viewBox="0 0 120 300"><circle cx="60" cy="34" r="19" /><path d="M36 66h48l10 8 6 80-14 4-4-54-4 100 4 90H66l-6-86-6 86H38l4-90-4-100-4 54-14-4 6-80z" /></svg>
+    <div class="doll-col">${col(DOLL_RIGHT)}</div>
+    <div class="doll-row">${col(DOLL_BOTTOM)}</div>
+  </div>`;
+}
+
+function block(label, value, sub, cls) {
+  return `<div class="st-block"><small>${label}</small><b class="${cls || ""}">${value}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+}
+
+function listCard(title, rows) {
+  if (!rows.length) return "";
+  return `<div class="st-card"><h4>${title}</h4>${rows.join("")}</div>`;
+}
+
 function renderStats(d, live) {
   const p = d.profile;
   const sr = p.raids ? Math.round((p.survived / p.raids) * 100) : null;
   const kd = p.deaths ? (p.kills / p.deaths).toFixed(2) : String(p.kills);
-  const tile = (label, value, sub, cls) => `<div class="st-tile"><small>${label}</small><b class="${cls || ""}">${value}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   const xp = xpInfo(p);
   const sub = [p.edition, p.side, d.survivorClass, p.prestige ? "Prestige " + p.prestige : ""].filter(Boolean).join(" · ");
+  const longest = (d.groups.find((g) => g.title === "Combat")?.rows.find((r) => r.label === "Longest kill") || {}).value || "-";
+  const others = state.profiles.filter((x) => !x.headless && x.id !== p.id);
+  const a = d.achievements;
+  const q = d.quests;
+  const fav = d.favourite;
+
+  const kills = d.lastRaid.slice(0, 8).map(
+    (k) => `<div class="st-row two"><div><b>${esc(k.name)}</b><small>${k.level ? "Lv " + k.level + " " : ""}${esc(k.side === "Savage" ? "Scav" : k.side)}${k.map ? " · " + esc(mapName(k.map)) : ""}</small></div><div class="r"><b>${Math.round(k.distance)} m</b><small>${esc(k.weapon || "?")} · ${esc(k.bodyPart)}</small></div></div>`
+  );
+  const raids = d.raidHistory.map((r) => {
+    const cls = r.outcome === "survived" ? "ok" : r.outcome === "died" ? "bad" : "";
+    const bits = [r.outcome || "", r.kills ? r.kills + " kills" : "", r.xp ? human(r.xp) + " XP" : ""].filter(Boolean).join(" · ");
+    return `<div class="st-row two"><div><b><i class="dot ${cls}"></i>${esc(mapName(r.map))}</b><small>${esc(bits || "no result")}</small></div><div class="r"><small>${r.end ? when(r.end) : ""}</small></div></div>`;
+  });
+  const wins = a.recent.map(
+    (x) => `<div class="st-row two"><div><b>${esc(x.name)}</b><small>${esc(x.rarity)}</small></div><div class="r"><small>${when(x.when)}</small></div></div>`
+  );
+
   return `
     <div class="st-head">
       <div class="op-badge">${p.level}</div>
-      <div class="op-name"><b>${esc(p.nickname)}</b><small>${esc(sub)}</small>
-        <div class="xp"><div class="xp-bar"><i style="width:${xp.pct}%"></i></div><div class="xp-meta">${xp.html}</div></div>
-      </div>
+      <div class="op-name"><b>${esc(p.nickname)}</b><small>${esc(sub)}</small></div>
       <span class="side-tag ${(p.side || "").toLowerCase()}">${esc((p.side || "-").toUpperCase())}</span>
+      <select class="cmp-sel" id="cmpSel"><option value="">Compare with...</option>${others.map((o) => `<option value="${o.id}">${esc(o.nickname)}</option>`).join("")}<option value="*">Everyone</option></select>
     </div>
+    <div class="st-xp"><div class="xp-bar"><i style="width:${xp.pct}%"></i></div><div class="xp-meta">${xp.html}</div></div>
     ${live ? `<div class="st-live">${esc(liveText(live))}</div>` : ""}
-    <div class="st-tiles">
-      ${tile("Raids", human(p.raids), `${p.survived} survived`)}
-      ${tile("Survival", sr === null ? "-" : sr + "%", `${d.killed} killed, ${d.otherExits} other`, "ok")}
-      ${tile("K/D", kd, `${human(p.kills)} kills, ${human(p.deaths)} deaths`, "acc")}
-      ${tile("Best streak", p.longestStreak, p.winStreak ? `now ${p.winStreak}` : "")}
-      ${tile("Avg life", d.avgLifeSecs ? dur(d.avgLifeSecs) : "-", "per raid")}
-      ${tile("In raid", p.lifetimeSecs ? dur(p.lifetimeSecs).split(" ").slice(0, 2).join(" ") : "-", d.registered ? "since " + new Date(d.registered * 1000).toLocaleDateString() : "")}
+    <div id="cmpBox"></div>
+    <div class="st-hero">
+      ${renderDoll(d)}
+      <div class="st-stats">
+        ${block("Stash value", rub(d.stashValue), `Worn gear ${rub(d.gearValue)}`, "acc")}
+        ${block("K/D", kd, `${human(p.kills)} kills, ${human(p.deaths)} deaths`, "acc")}
+        ${block("Survival", sr === null ? "-" : sr + "%", `${d.killed} killed, ${d.otherExits} other`, "ok")}
+        ${block("Raids", human(p.raids), `${p.survived} survived`)}
+        ${block("Quests done", q.done, `${q.active} active · ${q.failed} failed`)}
+        ${block("Achievements", `${a.unlocked}<em>/${a.total}</em>`, a.total ? Math.round((a.unlocked / a.total) * 100) + "% unlocked" : "")}
+        ${block("Favourite weapon", esc(fav.category || "-"), fav.kills ? `${fav.kills} kills${fav.mastery ? " · mastery " + esc(fav.mastery) : ""}` : "")}
+        ${block("Longest kill", esc(longest))}
+        ${block("Headshots", human(p.headshots), p.kills ? Math.round((p.headshots * 100) / p.kills) + "% of kills" : "")}
+        ${block("Best streak", p.longestStreak, p.winStreak ? `now ${p.winStreak}` : "")}
+        ${block("Avg life", d.avgLifeSecs ? dur(d.avgLifeSecs) : "-", "per raid")}
+        ${block("In raid", p.lifetimeSecs ? dur(p.lifetimeSecs).split(" ").slice(0, 2).join(" ") : "-", d.registered ? "since " + new Date(d.registered * 1000).toLocaleDateString() : "")}
+      </div>
     </div>
     <div class="st-grid">
+      ${listCard("Last raid kills", kills)}
+      ${listCard("Raid history", raids)}
+      ${listCard("Recent achievements", wins)}
       ${barList("Kills by weapon", d.weapons)}
-      ${barList("Kills by target", d.targets, "t")}
+      ${barList("Kills by target", d.targets)}
       ${barList("Damage taken", d.damageTaken, "d")}
-      ${barList("Top skills", d.skills, "s")}
+      ${barList("Top skills", d.skills)}
       ${d.groups.map((g) => `<div class="st-card"><h4>${esc(g.title)}</h4>${g.rows.map((r) => `<div class="st-row"><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join("")}</div>`).join("")}
     </div>`;
+}
+
+function wireCompare(d) {
+  const sel = $("cmpSel");
+  if (!sel) return;
+  sel.onchange = async () => {
+    const box = $("cmpBox");
+    if (!sel.value) return (box.innerHTML = "");
+    if (sel.value === "*") return (box.innerHTML = leaderboard(d.profile.id));
+    box.innerHTML = `<div class="empty">Loading</div>`;
+    const want = sel.value;
+    const o = await invoke("profile_stats", { id: want }).catch(() => null);
+    if (sel.value !== want) return;
+    box.innerHTML = o ? compareTable(d, o) : `<div class="empty">Couldn't read that profile.</div>`;
+  };
+}
+
+function metrics(d) {
+  const p = d.profile;
+  const combat = (l) => d.groups.find((g) => g.title === "Combat")?.rows.find((r) => r.label === l)?.value || "0";
+  const num = (s) => parseFloat(String(s).replace(/[^0-9.]/g, "")) || 0;
+  return {
+    Level: [p.level, p.level],
+    Raids: [p.raids, human(p.raids)],
+    "Survival rate": [p.raids ? p.survived / p.raids : 0, p.raids ? Math.round((p.survived / p.raids) * 100) + "%" : "-"],
+    "K/D": [p.deaths ? p.kills / p.deaths : p.kills, p.deaths ? (p.kills / p.deaths).toFixed(2) : p.kills],
+    Kills: [p.kills, human(p.kills)],
+    "PMC kills": [p.pmcKills, human(p.pmcKills)],
+    "Boss kills": [p.bossKills, human(p.bossKills)],
+    Headshots: [p.headshots, human(p.headshots)],
+    "Best streak": [p.longestStreak, p.longestStreak],
+    "Longest kill": [num(combat("Longest kill")), combat("Longest kill")],
+    "Damage dealt": [num(combat("Damage dealt")), human(num(combat("Damage dealt")))],
+    "Quests done": [d.quests.done, d.quests.done],
+    Achievements: [d.achievements.unlocked, d.achievements.unlocked],
+    "Stash value": [d.stashValue, rub(d.stashValue)],
+    "Time in raid": [p.lifetimeSecs, p.lifetimeSecs ? dur(p.lifetimeSecs).split(" ").slice(0, 2).join(" ") : "-"],
+  };
+}
+
+function compareTable(a, b) {
+  const ma = metrics(a);
+  const mb = metrics(b);
+  const rows = Object.keys(ma)
+    .map((k) => {
+      const [x, y] = [ma[k][0], mb[k][0]];
+      return `<div class="cmp-row"><span>${k}</span><b class="${x > y ? "win" : ""}">${ma[k][1]}</b><b class="${y > x ? "win" : ""}">${mb[k][1]}</b></div>`;
+    })
+    .join("");
+  return `<div class="st-card cmp"><div class="cmp-row cmp-h"><span></span><b>${esc(a.profile.nickname)}</b><b>${esc(b.profile.nickname)}</b></div>${rows}</div>`;
+}
+
+function leaderboard(selfId) {
+  const rows = state.profiles
+    .filter((x) => !x.headless)
+    .sort((a, b) => b.kills - a.kills)
+    .map((x, i) => {
+      const sr = x.raids ? Math.round((x.survived / x.raids) * 100) + "%" : "-";
+      const kd = x.deaths ? (x.kills / x.deaths).toFixed(2) : x.kills;
+      return `<div class="lb-row ${x.id === selfId ? "me" : ""}"><span>${i + 1}</span><b>${esc(x.nickname)}</b><span>${x.level}</span><span>${human(x.raids)}</span><span>${sr}</span><span>${kd}</span><span>${human(x.kills)}</span><span>${rub(x.roubles)}</span></div>`;
+    })
+    .join("");
+  return `<div class="st-card lb"><div class="lb-row lb-h"><span>#</span><b>Player</b><span>Lvl</span><span>Raids</span><span>Survival</span><span>K/D</span><span>Kills</span><span>Roubles</span></div>${rows}</div>`;
 }

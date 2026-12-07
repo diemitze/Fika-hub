@@ -185,6 +185,91 @@ fn state_file() -> std::path::PathBuf {
     crate::settings::data_dir().join("discord.json")
 }
 
+static STATE: Mutex<()> = Mutex::new(());
+
+fn read_state() -> serde_json::Value {
+    std::fs::read_to_string(state_file())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Read-modify-write under one lock, so an alert thread and the status tick can't lose each other's keys.
+fn edit_state(f: impl FnOnce(&mut serde_json::Value)) {
+    let _g = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut v = read_state();
+    if !v.is_object() {
+        v = json!({});
+    }
+    f(&mut v);
+    let tmp = state_file().with_extension("tmp");
+    if std::fs::write(&tmp, v.to_string()).is_ok() {
+        let _ = std::fs::rename(&tmp, state_file());
+    }
+}
+
+/// Alerts live inside the status card instead of posting their own messages.
+fn record_event(title: &str, text: &str, color: u32) {
+    let ev = json!({ "t": crate::history::now(), "title": title, "text": text, "c": color, "q": quip(title) });
+    edit_state(|v| {
+        let mut list = v.get("events").and_then(|e| e.as_array()).cloned().unwrap_or_default();
+        list.insert(0, ev);
+        list.truncate(6);
+        v["events"] = list.into();
+    });
+}
+
+fn event_icon(title: &str) -> &'static str {
+    match title {
+        "Server crashed" | "Headless crashed" => "\u{1F4A5}",
+        "Server keeps crashing" | "Headless keeps crashing" => "\u{1F525}",
+        "Server is back up" => "\u{2705}",
+        "Server failed to start" => "\u{26D4}",
+        "Restart in 5 minutes" => "\u{23F0}",
+        "Restart is waiting" => "\u{23F3}",
+        "Restarting now" => "\u{1F504}",
+        _ => "\u{2139}\u{FE0F}",
+    }
+}
+
+/// The newest alert, pinned to the top of the card for a while with its joke.
+fn banner(events: &[serde_json::Value]) -> Option<(String, u32)> {
+    let e = events.first()?;
+    if crate::history::now().saturating_sub(e["t"].as_u64()?) > 30 * 60 {
+        return None;
+    }
+    let title = e["title"].as_str()?;
+    let mut out = format!("{} **{title}**", event_icon(title));
+    if let Some(t) = e["text"].as_str().filter(|t| !t.is_empty()) {
+        out += &format!(" · {t}");
+    }
+    if let Some(q) = e["q"].as_str() {
+        out += &format!("\n*{q}*");
+    }
+    Some((out, e["c"].as_u64()? as u32))
+}
+
+fn activity_field(events: &[serde_json::Value]) -> Option<serde_json::Value> {
+    if events.is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = events
+        .iter()
+        .take(5)
+        .map(|e| {
+            let icon = event_icon(e["title"].as_str().unwrap_or(""));
+            let text = e["text"].as_str().unwrap_or("");
+            let sep = if text.is_empty() { String::new() } else { format!(" · {text}") };
+            format!(
+                "{icon} <t:{}:R> **{}**{sep}",
+                e["t"].as_u64().unwrap_or(0),
+                e["title"].as_str().unwrap_or("")
+            )
+        })
+        .collect();
+    Some(json!({ "name": "Recent activity", "value": clip(lines.join("\n")) }))
+}
+
 pub const GREEN: u32 = 0x3fd18b;
 pub const AMBER: u32 = 0xf0b232;
 const GREY: u32 = 0x4e5058;
@@ -227,13 +312,26 @@ fn iso_utc(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem / 60 % 60, rem % 60)
 }
 
-fn status_payload(core: &Core, online: bool, last_online: Option<u64>) -> serde_json::Value {
+fn status_payload(core: &Core, online: bool, last_online: Option<u64>, events: &[serde_json::Value]) -> serde_json::Value {
     let now = crate::history::now();
     if !online {
         let desc = last_online.map(|t| format!("Last online <t:{t}:R>")).unwrap_or_default();
+        let (desc, color) = match banner(events) {
+            Some((b, c)) => (
+                format!(
+                    "{b}
+{desc}"
+                )
+                .trim()
+                .to_string(),
+                c,
+            ),
+            None => (with_quip("Offline", &desc), GREY),
+        };
+        let fields: Vec<_> = activity_field(events).into_iter().collect();
         return json!({
             "username": "Fika Hub",
-            "embeds": [{ "title": "○ Offline", "color": GREY, "description": with_quip("Offline", &desc) }]
+            "embeds": [{ "title": "○ Offline", "color": color, "description": desc, "fields": fields }]
         });
     }
 
@@ -292,16 +390,33 @@ fn status_payload(core: &Core, online: bool, last_online: Option<u64>) -> serde_
         fields.push(json!({ "name": "In menus", "value": clip(format!("└ {names}")) }));
     }
 
+    fields.extend(activity_field(events));
+
     let title = match l.players.len() {
         0 => "● Online · nobody on".to_string(),
         n => format!("● Online · {}", plural(n, "player")),
+    };
+    let base = if l.players.is_empty() {
+        with_quip("Empty", &sub.join(" · "))
+    } else {
+        sub.join(" · ")
+    };
+    let (desc, color) = match banner(events) {
+        Some((b, c)) => (
+            format!(
+                "{b}
+{base}"
+            ),
+            c,
+        ),
+        None => (base, GREEN),
     };
     json!({
         "username": "Fika Hub",
         "embeds": [{
             "title": title,
-            "color": GREEN,
-            "description": if l.players.is_empty() { with_quip("Empty", &sub.join(" · ")) } else { sub.join(" · ") },
+            "color": color,
+            "description": desc,
             "fields": fields,
             "footer": { "text": "Fika Hub · Last updated" },
             "timestamp": iso_utc(now),
@@ -341,15 +456,12 @@ pub fn post_status(core: &Core) -> Result<(), String> {
         return Err("That isn't a Discord webhook URL.".into());
     }
     let online = core.stack.active.load(SeqCst) && lobby(core).is_some();
-    let mut saved: serde_json::Value = std::fs::read_to_string(state_file())
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    // the offline card says when it was last up, which has to survive a Hub restart
     if online {
-        saved["lastOnline"] = crate::history::now().into();
+        edit_state(|v| v["lastOnline"] = crate::history::now().into());
     }
-    let body = status_payload(core, online, saved.get("lastOnline").and_then(|v| v.as_u64()));
+    let saved = read_state();
+    let events = saved.get("events").and_then(|e| e.as_array()).cloned().unwrap_or_default();
+    let body = status_payload(core, online, saved.get("lastOnline").and_then(|v| v.as_u64()), &events);
     let key = url.rsplit('/').nth(1).unwrap_or("").to_string();
     let old = saved.get(&key).and_then(|v| v.as_str()).map(String::from);
 
@@ -361,11 +473,9 @@ pub fn post_status(core: &Core) -> Result<(), String> {
         }
         send(&core.web, &url, &body, None).await
     })?;
-    let mut m = saved.as_object().cloned().unwrap_or_default();
     if let Some(id) = id {
-        m.insert(key, id.into());
+        edit_state(|v| v[key.as_str()] = id.into());
     }
-    let _ = std::fs::write(state_file(), serde_json::Value::Object(m).to_string());
     Ok(())
 }
 
@@ -464,30 +574,20 @@ pub fn discord_event(core: &Core, title: &str, text: &str, color: u32) {
     if !s.discord_enabled || !s.discord_events || !valid_hook(s.discord_webhook.trim()) {
         return;
     }
-    let body = json!({
-        "username": "Fika Hub",
-        "embeds": [{ "title": title, "description": with_quip(title, text), "color": color }]
-    });
-    let _ = tauri::async_runtime::block_on(send(&core.web, s.discord_webhook.trim(), &body, None));
+    record_event(title, text, color);
+    request_post(core);
 }
 
 pub const RED: u32 = 0xe5484d;
 
-/// Crash and recovery alerts. Posts on its own thread so a slow Discord never delays a restart.
+/// Crash and recovery alerts, folded into the status card.
 pub fn discord_alert(core: &Core, title: &str, text: &str, color: u32) {
     let s = core.settings.lock().unwrap().clone();
-    let url = s.discord_webhook.trim().to_string();
-    if !s.discord_enabled || !s.discord_crashes || !valid_hook(&url) {
+    if !s.discord_enabled || !s.discord_crashes || !valid_hook(s.discord_webhook.trim()) {
         return;
     }
-    let body = json!({
-        "username": "Fika Hub",
-        "embeds": [{ "title": title, "description": with_quip(title, text), "color": color, "timestamp": iso_utc(crate::history::now()) }]
-    });
-    let http = core.web.clone();
-    std::thread::spawn(move || {
-        let _ = tauri::async_runtime::block_on(send(&http, &url, &body, None));
-    });
+    record_event(title, text, color);
+    request_post(core);
 }
 
 pub fn request_post(core: &Core) {

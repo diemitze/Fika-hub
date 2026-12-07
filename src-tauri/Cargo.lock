@@ -814,6 +814,7 @@ dependencies = [
 name = "fika-hub"
 version = "2.1.0"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "reqwest 0.12.28",
  "roxmltree",
