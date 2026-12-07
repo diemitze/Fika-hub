@@ -535,12 +535,15 @@ pub fn detail(host: &Path, id: &str, web: &reqwest::Client) -> Option<Detail> {
         total: db.rarity.len() as i64,
         recent: won
             .iter()
-            .take(6)
-            .map(|(id, when)| Unlocked {
-                name: db.name(&format!("{id} name")).unwrap_or_else(|| "Unknown achievement".into()),
-                rarity: db.rarity.get(id).cloned().unwrap_or_else(|| "Common".into()),
-                when: *when,
+            .filter(|(id, _)| db.rarity.contains_key(id))
+            .filter_map(|(id, when)| {
+                Some(Unlocked {
+                    name: db.name(&format!("{id} name"))?,
+                    rarity: db.rarity.get(id).cloned().unwrap_or_else(|| "Common".into()),
+                    when: *when,
+                })
             })
+            .take(6)
             .collect(),
     };
 

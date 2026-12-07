@@ -251,7 +251,7 @@ async function boot() {
 }
 
 // ---- remembered UI state (ui.json next to settings) ----
-const UI_TOGGLES = ["logWrap", "logQuiet", "logFollow", "cfgAll"];
+const UI_TOGGLES = ["logWrap", "logQuiet", "logMask", "logFollow", "cfgAll"];
 let uiReady = false,
   uiT;
 function saveUi() {
@@ -1053,16 +1053,21 @@ function shownLines() {
   return out;
 }
 
+// loopback and 0.0.0.0 stay readable, any other address or 24 character id is masked
+const MASK_RE = /\b(?!(?:127\.0\.0\.1|0\.0\.0\.0)\b)(?:\d{1,3}\.){3}\d{1,3}\b|(?<![0-9a-f])[0-9a-f]{24}(?![0-9a-f])/gi;
+const maskText = (t) => ($("logMask").checked ? t.replace(MASK_RE, "[hidden]") : t);
+
 function lineHtml(l) {
   if (l.lvl === "gap") return `<div class="ln gap"></div>`;
   const q = $("logSearch").value.trim();
+  const text = maskText(l.text);
   // match the raw text and escape each piece, so searching "amp" can't land inside an entity
   let t = q
-    ? l.text
+    ? text
         .split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"))
         .map((part, k) => (k % 2 ? `<mark>${esc(part)}</mark>` : esc(part)))
         .join("")
-    : esc(l.text);
+    : esc(text);
   t = t.replace(/^(\[?\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\]?|\[\d{4}-\d{2}-\d{2}[^\]]*\])/, '<span class="ts">$1</span>');
   const cls = l.text.startsWith(RUN_MARK) ? "mine run" : l.lvl;
   return `<div class="ln ${cls}">${t || " "}</div>`;
@@ -1142,6 +1147,7 @@ $("logRun").onchange = () => {
   renderLog(true);
 };
 $("logQuiet").onchange = () => renderLog(true);
+$("logMask").onchange = () => renderLog(true);
 let searchT;
 $("logSearch").oninput = () => {
   clearTimeout(searchT);
@@ -1159,7 +1165,7 @@ $("logJump").onclick = () => {
 $("logCopy").onclick = async () => {
   const t = shownLines()
     .filter((l) => l.lvl !== "gap")
-    .map((l) => l.text)
+    .map((l) => maskText(l.text))
     .join("\n");
   if (!t) return toast("Nothing to copy");
   try {
@@ -1170,8 +1176,8 @@ $("logCopy").onclick = async () => {
   }
 };
 $("logSave").onclick = async () => {
-  // always the raw stream: filters are for reading, saved logs are for support
-  const t = state.logs[state.stream].map((l) => l.text).join("\n");
+  // the whole stream, filters don't apply; addresses and ids follow the Hide IPs and IDs switch
+  const t = state.logs[state.stream].map((l) => maskText(l.text)).join("\n");
   if (!t) return toast("Nothing to save");
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "");
   if (await call("save_text", { name: `${STREAM_NAMES[state.stream]}-${stamp}.log`, text: t }).catch(() => false))
