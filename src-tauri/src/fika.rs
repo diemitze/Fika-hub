@@ -54,11 +54,15 @@ pub struct Player {
     pub activity: i64,
     pub since: i64,
     pub location: Option<String>,
+    pub side: i64,
+    pub started: bool,
+    pub match_id: String,
 }
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Raid {
+    pub id: String,
     pub host: String,
     pub location: String,
     pub side: i64,
@@ -110,6 +114,13 @@ pub async fn lobby(http: &reqwest::Client, port: u16, session: &str) -> Lobby {
                         .and_then(|r| r.get("location"))
                         .and_then(|l| l.as_str())
                         .map(String::from),
+                    side: p.get("raidInformation").map_or(0, |r| int_of(r, "side")),
+                    started: p
+                        .get("raidInformation")
+                        .and_then(|r| r.get("started"))
+                        .and_then(|b| b.as_bool())
+                        .unwrap_or(false),
+                    match_id: p.get("raidInformation").map(|r| str_of(r, "matchId")).unwrap_or_default(),
                 })
                 .collect()
         })
@@ -126,6 +137,7 @@ pub async fn lobby(http: &reqwest::Client, port: u16, session: &str) -> Lobby {
                     let players = (int_of(r, "playerCount") - headless as i64).max(0);
                     let requester = str_of(r, "headlessRequesterNickname");
                     Raid {
+                        id: str_of(r, "serverId"),
                         host: if headless && !requester.is_empty() {
                             requester
                         } else {

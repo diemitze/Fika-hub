@@ -821,10 +821,35 @@ async function pollLobby() {
   }
 }
 
+// Fika has no transit or connecting state, so these are worked out from presence plus the raid list
+const firstSeen = new Map();
+let seenBaseline = false;
+function noteArrivals(players) {
+  const now = Date.now();
+  const names = new Set(players.map((p) => p.nickname));
+  for (const n of [...firstSeen.keys()]) if (!names.has(n)) firstSeen.delete(n);
+  for (const n of names) if (!firstSeen.has(n)) firstSeen.set(n, seenBaseline ? now : 0);
+  seenBaseline = true;
+}
+
+function playerStatus(p, raids) {
+  if (p.activity === 1) {
+    const raid = (raids || []).find((r) => r.id && r.id === p.matchId);
+    const map = p.location ? mapName(p.location) : "";
+    const side = p.side === 1 ? "Scav" : "PMC";
+    if (raid?.status === 2) return { text: "Leaving raid" + (map ? " · " + map : ""), cls: "raid" };
+    if (!p.started || raid?.status === 0) return { text: "Loading" + (map ? " into " + map : " into raid") + " · " + side, cls: "load" };
+    return { text: "In raid" + (map ? " · " + map : "") + " · " + side, cls: "raid" };
+  }
+  if (p.activity === 0 && Date.now() - (firstSeen.get(p.nickname) || 0) < 20000) return { text: "Connecting", cls: "load" };
+  return { text: ACTIVITY[p.activity] || "Unknown", cls: "" };
+}
+
 function renderLobby(l) {
   state.lobby = l;
   const raids = l?.raids || [];
   const players = l?.players || [];
+  noteArrivals(players);
   $("fikaSrvVer").textContent = l?.online ? "Fika server " + (l.version || "?") : "server offline";
   countTo($("raidCount"), raids.length);
   countTo($("onlineCount"), players.length);
@@ -857,12 +882,11 @@ function renderLobby(l) {
   $("playerList").innerHTML = players.length
     ? players
         .map((p) => {
-          const inRaid = p.activity === 1;
-          const where = inRaid && p.location ? " · " + mapName(p.location) : "";
-          const since = p.since ? " · " + dur(Math.max(0, Math.floor(Date.now() / 1000 - p.since))).split(" ")[0] : "";
+          const st = playerStatus(p, raids);
+          const since = p.since && p.activity !== 0 ? " · " + dur(Math.max(0, Math.floor(Date.now() / 1000 - p.since))).split(" ")[0] : "";
           return `<div class="player click" data-nick="${esc(p.nickname)}"><div class="who-avatar av">${avatarHtml()}</div>
           <div class="p-name"><b>${esc(p.nickname)}</b><small>Level ${p.level}</small></div>
-          <span class="act ${inRaid ? "raid" : ""}">${ACTIVITY[p.activity] || "Unknown"}${esc(where)}${since}</span></div>`;
+          <span class="act ${st.cls}">${esc(st.text)}${since}</span></div>`;
         })
         .join("")
     : `<div class="empty"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6"/></svg>${l?.online ? "Nobody online yet." : "Nobody online."}</div>`;
@@ -2946,8 +2970,7 @@ async function openStats(id, live, nick) {
 }
 
 function liveText(p) {
-  const where = p.activity === 1 && p.location ? " · " + mapName(p.location) : "";
-  return (ACTIVITY[p.activity] || "Online") + where;
+  return playerStatus(p, state.lobby?.raids).text;
 }
 
 function barList(title, bars, cls) {
