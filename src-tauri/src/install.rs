@@ -8,6 +8,18 @@ pub fn spt_root(install: &Path) -> Option<PathBuf> {
         .find(|c| c.join("SPT.Server.exe").is_file())
 }
 
+/// SPT 5 moved the client to Unity 6 IL2CPP, older installs run on Mono.
+pub fn is_il2cpp(install: &Path) -> bool {
+    install.join("GameAssembly.dll").is_file()
+}
+
+/// SPT 5 servers shuffle HTTP bodies on top of the zlib.
+pub fn shuffles_bodies(host: &Path) -> bool {
+    spt_version(host)
+        .and_then(|v| v.split('.').next()?.parse::<u32>().ok())
+        .is_some_and(|major| major >= 5)
+}
+
 pub fn fika_dir(install: &Path) -> PathBuf {
     install.join("BepInEx").join("plugins").join("Fika")
 }

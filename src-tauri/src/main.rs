@@ -641,7 +641,7 @@ async fn lobby(core: Ctx<'_>, session: Option<String>) -> Result<fika::Lobby, St
         .filter(|x| !x.is_empty())
         .or_else(|| heads.first().cloned())
         .unwrap_or_default();
-    Ok(fika::lobby(&core.http, port, &session).await)
+    Ok(fika::lobby(&core.http, port, &session, install::shuffles_bodies(&host)).await)
 }
 
 fn server_base(s: &Settings) -> String {

@@ -4,8 +4,9 @@ use serde::Serialize;
 use serde_json::Value;
 use std::io::{Read, Write};
 
-// The Fika routes on a 4.1 server: bodiless routes answer GET, the rest want a
-// zlib'd JSON POST, and every response is raw zlib with no Content-Encoding.
+// Fika routes: bodiless ones answer GET, the rest want a zlib'd JSON POST, and
+// every response is raw zlib with no Content-Encoding. SPT 5 also shuffles both
+// directions on everything outside /launcher and /files.
 // Auth is the profile id in PHPSESSID. The cert is SPT's self-signed one.
 
 pub fn client() -> reqwest::Client {
@@ -29,20 +30,52 @@ fn inflate(raw: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(raw).into_owned())
 }
 
-pub async fn call(http: &reqwest::Client, url: String, session: &str, body: Option<&str>) -> Option<Value> {
+fn shuffle_index(i: usize) -> usize {
+    ((1_624_453 * (417_645 + i as u64) + 1_023_920_427) % 2_396_496_269) as usize
+}
+
+/// SPT 5's body framing: a 4 byte length and the payload, permuted.
+fn shuffle(payload: &[u8]) -> Vec<u8> {
+    let mut frame = (payload.len() as u32).to_le_bytes().to_vec();
+    frame.extend_from_slice(payload);
+    let offset = frame.len() % 2731;
+    for i in (1..frame.len()).rev() {
+        frame.swap(i, shuffle_index(i + offset) % i);
+    }
+    frame
+}
+
+/// Undoes `shuffle`. Responses carry padding after the payload, which the length cuts off.
+fn unshuffle(mut frame: Vec<u8>) -> Option<Vec<u8>> {
+    let offset = frame.len() % 2731;
+    for i in 1..frame.len() {
+        frame.swap(i, shuffle_index(i + offset) % i);
+    }
+    let len = u32::from_le_bytes(frame.get(..4)?.try_into().ok()?) as usize;
+    Some(frame.get(4..len.checked_add(4)?)?.to_vec())
+}
+
+pub async fn call(http: &reqwest::Client, url: String, session: &str, body: Option<&str>, shuffled: bool) -> Option<Value> {
     let req = match body {
         None => http.get(url),
         Some(json) => {
             let mut enc = ZlibEncoder::new(Vec::new(), flate2::Compression::default());
             enc.write_all(json.as_bytes()).ok()?;
-            http.post(url).header("Content-Type", "application/json").body(enc.finish().ok()?)
+            let mut packed = enc.finish().ok()?;
+            if shuffled {
+                packed = shuffle(&packed);
+            }
+            http.post(url).header("Content-Type", "application/json").body(packed)
         }
     };
     let res = req.header("Cookie", format!("PHPSESSID={session}")).send().await.ok()?;
     if !res.status().is_success() {
         return None;
     }
-    let bytes = res.bytes().await.ok()?;
+    let mut bytes = res.bytes().await.ok()?.to_vec();
+    if shuffled {
+        bytes = unshuffle(bytes)?;
+    }
     serde_json::from_str(&inflate(&bytes)?).ok()
 }
 
@@ -84,12 +117,12 @@ fn is_headless_name(s: &str) -> bool {
     s.to_lowercase().starts_with("headless_")
 }
 
-pub async fn lobby(http: &reqwest::Client, port: u16, session: &str) -> Lobby {
+pub async fn lobby(http: &reqwest::Client, port: u16, session: &str, shuffled: bool) -> Lobby {
     let base = format!("https://127.0.0.1:{port}");
     let (presence, raids, version) = tokio::join!(
-        call(http, format!("{base}/fika/presence/get"), session, None),
-        call(http, format!("{base}/fika/location/raids"), session, Some("{}")),
-        call(http, format!("{base}/fika/client/check/version"), session, None),
+        call(http, format!("{base}/fika/presence/get"), session, None, shuffled),
+        call(http, format!("{base}/fika/location/raids"), session, Some("{}"), shuffled),
+        call(http, format!("{base}/fika/client/check/version"), session, None, shuffled),
     );
 
     let online = presence.is_some() || raids.is_some() || version.is_some();
@@ -176,7 +209,7 @@ pub struct ModPage {
 
 /// The pages mods register with the server, same list the SPT launcher shows.
 pub async fn mod_pages(http: &reqwest::Client, base: &str) -> Option<Vec<ModPage>> {
-    let v = call(http, format!("{base}/launcher/v2/mod-pages"), "", None).await?;
+    let v = call(http, format!("{base}/launcher/v2/mod-pages"), "", None, false).await?;
     let str_of = |p: &Value, k: &str| p.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
     Some(
         v.get("Response")

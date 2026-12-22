@@ -117,11 +117,18 @@ pub fn build(core: &Core, out: &Path) -> Result<(), String> {
         if let Some(b) = tail_bytes(&install::bepinex_log(h)) {
             add("headless/LogOutput.log", &b)?;
         }
+        // SPT 5's native loader log, where a client that dies before BepInEx starts shows up
+        if let Some(b) = tail_bytes(&h.join("tushonka.log")) {
+            add("headless/tushonka.log", &b)?;
+        }
         add("headless/plugins.txt", listing(&h.join("BepInEx").join("plugins")).as_bytes())?;
     }
     if let Some(p) = player.as_deref() {
         if let Some(b) = tail_bytes(&install::bepinex_log(p)) {
             add("game/LogOutput.log", &b)?;
+        }
+        if let Some(b) = tail_bytes(&p.join("tushonka.log")) {
+            add("game/tushonka.log", &b)?;
         }
         add("game/plugins.txt", listing(&p.join("BepInEx").join("plugins")).as_bytes())?;
     }

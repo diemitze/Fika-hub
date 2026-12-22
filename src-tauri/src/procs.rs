@@ -619,7 +619,12 @@ pub fn start_game(core: &Arc<Core>, my: u64, player: &Path, profile: &str, addr:
     crate::ui_state::guard(30);
     crate::ui_state::recheck();
     apply_display_mode(player, &mode);
-    let child = spawn_eft(player, &backend_args(profile, addr), false)?;
+    let mut args = backend_args(profile, addr);
+    // SPT 5's own launcher starts the game with this
+    if install::is_il2cpp(player) {
+        args.insert_str(0, "-force-gfx-jobs native ");
+    }
+    let child = spawn_eft(player, &args, false)?;
     *core.stack.game.lock().unwrap() = Some(child);
     // a Stop during the display-mode write found an empty slot and would miss this game
     if !alive(core, my) {

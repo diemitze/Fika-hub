@@ -1234,7 +1234,7 @@ const MOD_RULES = [
   ],
   [
     /Mod: (.+?) requires: (.+?) to be installed/,
-    (m) => `${m[1]} needs ${m[2]}, which isn't installed. On 4.1 this can stop every server mod from loading.`,
+    (m) => `${m[1]} needs ${m[2]}, which isn't installed. This can stop every server mod from loading.`,
   ],
   [/NO MODS WILL BE LOADED/, () => "No server mods were loaded because of the problems above."],
   [/Exception occured while loading a mod at path: (.+)/, (m) => `The mod in ${base(m[1])} threw an error while loading.`],
