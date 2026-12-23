@@ -7,6 +7,7 @@ mod fika;
 mod health;
 mod history;
 mod install;
+mod instance;
 mod logs;
 mod notify;
 mod procs;
@@ -21,8 +22,9 @@ mod ui_state;
 use serde::Serialize;
 use settings::Settings;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 pub struct Core {
@@ -636,10 +638,9 @@ async fn lobby(core: Ctx<'_>, session: Option<String>) -> Result<fika::Lobby, St
     if !install::port_listening(port) {
         return Ok(fika::Lobby::default());
     }
-    let heads = profiles::headless_ids(&host);
     let session = session
         .filter(|x| !x.is_empty())
-        .or_else(|| heads.first().cloned())
+        .or_else(|| profiles::headless_ids(&host).into_iter().next())
         .unwrap_or_default();
     Ok(fika::lobby(&core.http, port, &session, install::shuffles_bodies(&host)).await)
 }
@@ -785,6 +786,14 @@ async fn quit(core: Ctx<'_>, app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Set once the UI listens, so a page that never loaded can still be closed.
+static CLOSE_GUARD: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn close_guard() {
+    CLOSE_GUARD.store(true, SeqCst);
+}
+
 #[tauri::command]
 fn ui_state_get() -> serde_json::Value {
     ui_state::get()
@@ -801,10 +810,14 @@ fn bind_install(s: &Settings) {
     settings::set_host(h.clone());
     if let Some(h) = h {
         backups::adopt_legacy(&h);
+        snapshots::adopt_legacy();
     }
 }
 
 fn main() {
+    let Some(second_launch) = instance::claim(&settings::path()) else {
+        return;
+    };
     let logs = Arc::new(logs::Logs::default());
     let core = Arc::new(Core {
         settings: Mutex::new(Settings::load()),
@@ -847,6 +860,13 @@ fn main() {
         .on_window_event(move |window, event| match event {
             tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => ui_state::track(window),
             tauri::WindowEvent::Focused(true) => ui_state::snap_back(window),
+            tauri::WindowEvent::CloseRequested { api, .. } if CLOSE_GUARD.load(SeqCst) => {
+                api.prevent_close();
+                // the confirm would be invisible on a minimized window
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                let _ = window.emit("close-requested", ());
+            }
             tauri::WindowEvent::Destroyed => {
                 ui_state::flush();
                 procs::stop_all(&on_close, "window closed");
@@ -906,10 +926,11 @@ fn main() {
             config_validate,
             config_save,
             quit,
+            close_guard,
             ui_state_get,
             ui_state_set
         ])
-        .setup(|app| {
+        .setup(move |app| {
             notify::init(app.handle().clone());
             if let Some(w) = app.get_webview_window("main") {
                 // hidden in the config so the restored size doesn't visibly jump
@@ -917,6 +938,7 @@ fn main() {
                 ui_state::watch(w.clone());
                 let _ = w.show();
                 let _ = w.set_focus();
+                second_launch.watch(w);
             }
             Ok(())
         })

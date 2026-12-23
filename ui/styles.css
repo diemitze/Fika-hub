@@ -401,7 +401,6 @@ button:disabled {
 .who:hover,
 .who:focus {
   border-color: var(--line-2);
-  outline: none;
 }
 .who.locked {
   pointer-events: none;
@@ -1239,7 +1238,10 @@ button:disabled {
   font-size: 12px;
 }
 .toggle input {
-  display: none;
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
 }
 .toggle > span {
   width: 32px;
@@ -2623,7 +2625,10 @@ button.primary:hover:not(:disabled) {
   background: var(--panel-2);
 }
 .bk-prof input {
-  display: none;
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
 }
 .bk-check {
   width: 16px;
@@ -3753,4 +3758,25 @@ button.primary:disabled {
 }
 .doll-fig {
   max-height: 340px;
+}
+
+/* ---------- keyboard focus ---------- */
+.toggle,
+.bk-prof {
+  position: relative;
+}
+button:focus-visible,
+[role="button"]:focus-visible,
+.toggle input:focus-visible + span,
+.bk-prof input:focus-visible + .bk-check {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+/* rows sit in scrolling lists that would clip an outer ring */
+[role="button"]:focus-visible {
+  outline-offset: -2px;
+}
+/* a confirm can be raised from the drawer or the checks list */
+#modal {
+  z-index: 55;
 }

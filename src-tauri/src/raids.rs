@@ -325,10 +325,13 @@ fn write(core: &Core, e: &Ended, profs: &[profiles::Profile], me: &str) {
         "avgCpu": if r.cpu_n > 0 { (r.cpu_sum / r.cpu_n as f64 * 10.0).round() / 10.0 } else { 0.0 },
         "why": e.why,
     });
-    let p = path();
-    let _ = std::fs::create_dir_all(p.parent().unwrap());
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
-        let _ = writeln!(f, "{rec}");
+    {
+        let _g = lock();
+        let p = path();
+        let _ = std::fs::create_dir_all(p.parent().unwrap());
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+            let _ = writeln!(f, "{rec}");
+        }
     }
     crate::history::record("raid_end", json!({ "map": r.location, "why": e.why }));
     // a Hub left open for weeks never restarts, so trim here too
@@ -402,14 +405,23 @@ pub fn live() -> Vec<Value> {
         .collect()
 }
 
+static FILE: Mutex<()> = Mutex::new(());
+
+fn lock() -> std::sync::MutexGuard<'static, ()> {
+    FILE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 pub fn clear() {
+    let _g = lock();
     let _ = std::fs::remove_file(path());
 }
 
 pub fn trim() {
+    let _g = lock();
     let text = std::fs::read_to_string(path()).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     if lines.len() > KEEP * 2 {
-        let _ = std::fs::write(path(), lines[lines.len() - KEEP..].join("\n") + "\n");
+        let kept = lines[lines.len() - KEEP..].join("\n") + "\n";
+        let _ = crate::settings::write_atomic(&path(), kept.as_bytes());
     }
 }

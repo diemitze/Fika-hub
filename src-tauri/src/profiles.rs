@@ -97,7 +97,26 @@ fn level_bounds(profile: &Path, level: i64) -> (i64, i64) {
     }
 }
 
+type Stamp = (u64, std::time::SystemTime);
+static CACHE: Mutex<Option<HashMap<std::path::PathBuf, (Stamp, Profile)>>> = Mutex::new(None);
+
+fn age(t: std::time::SystemTime) -> u64 {
+    t.elapsed().map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Profiles run to several MB and get polled every few seconds, so unchanged files aren't reparsed.
 pub fn read(path: &Path) -> Option<Profile> {
+    let stamp = std::fs::metadata(path).ok().and_then(|m| Some((m.len(), m.modified().ok()?)))?;
+    if let Some((_, p)) = CACHE.lock().unwrap().get_or_insert_with(HashMap::new).get(path).filter(|(s, _)| *s == stamp) {
+        return Some(Profile { saved_ago: age(stamp.1), ..p.clone() });
+    }
+    // failures aren't cached, a half-written file is retried next time
+    let p = parse(path)?;
+    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(path.to_path_buf(), (stamp, p.clone()));
+    Some(Profile { saved_ago: age(stamp.1), ..p })
+}
+
+fn parse(path: &Path) -> Option<Profile> {
     let file = std::fs::File::open(path).ok()?;
     let root: Value = serde_json::from_reader(std::io::BufReader::new(file)).ok()?;
 
@@ -135,13 +154,6 @@ pub fn read(path: &Path) -> Option<Profile> {
         && root.get("inraid").is_some()
         && root.get("insurance").is_some();
 
-    let saved_ago = std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-
     let nickname = s(pinfo, "Nickname");
     let bounds = level_bounds(path, n(pinfo, "Level"));
     Some(Profile {
@@ -174,7 +186,7 @@ pub fn read(path: &Path) -> Option<Profile> {
             .and_then(|v| v.as_i64())
             .unwrap_or(0),
         valid,
-        saved_ago,
+        saved_ago: 0,
     })
 }
 

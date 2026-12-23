@@ -38,9 +38,12 @@ fn with<R>(f: impl FnOnce(&mut File) -> R) -> R {
 }
 
 fn save() {
+    // several threads save, and they share one temp file
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
     let text = with(|f| serde_json::to_string_pretty(f).unwrap_or_default());
     let _ = std::fs::create_dir_all(crate::settings::data_dir());
-    let _ = std::fs::write(path(), text);
+    let _ = crate::settings::write_atomic(&path(), text.as_bytes());
 }
 
 pub fn get() -> Value {

@@ -209,7 +209,7 @@ fn record_boot(secs: u64) {
     v.push(secs);
     let skip = v.len().saturating_sub(5);
     let v: Vec<u64> = v.into_iter().skip(skip).collect();
-    let _ = std::fs::write(boot_file(), serde_json::to_string(&v).unwrap_or_default());
+    let _ = crate::settings::write_atomic(&boot_file(), serde_json::to_string(&v).unwrap_or_default().as_bytes());
 }
 
 /// Median of the last boots, so one slow first-start-after-update doesn't skew it.
@@ -591,7 +591,7 @@ pub fn apply_display_mode(player: &Path, mode: &str) {
             let _ = std::fs::set_permissions(&path, perms.clone());
         }
         if let Ok(s) = serde_json::to_string_pretty(&root) {
-            let _ = std::fs::write(&path, s);
+            let _ = crate::settings::write_atomic(&path, s.as_bytes());
         }
         if was_ro {
             perms.set_readonly(true);

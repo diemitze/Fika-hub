@@ -1,0 +1,28 @@
+import "./helpers.js";
+import "./nav.js";
+import { boot } from "./boot.js";
+import "./settings.js";
+import "./connection.js";
+import "./profile.js";
+import "./launch.js";
+import "./status.js";
+import "./lobby.js";
+import "./notifications.js";
+import "./console.js";
+import "./issues.js";
+import "./configs.js";
+import "./config-raw.js";
+import "./config-form.js";
+import "./install.js";
+import "./checks.js";
+import "./headless.js";
+import "./raids.js";
+import "./history.js";
+import "./diff.js";
+import "./snapshots.js";
+import "./setting-values.js";
+import "./keyboard.js";
+import "./modpages.js";
+import "./stats.js";
+
+boot();

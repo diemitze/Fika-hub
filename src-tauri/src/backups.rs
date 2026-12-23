@@ -213,7 +213,8 @@ pub fn create(host: &Path, reason: &str, keep: usize) -> Result<Option<Backup>, 
         profiles,
         source: "app".into(),
     };
-    std::fs::write(d.join("backup.json"), serde_json::to_string_pretty(&b).unwrap_or_default()).map_err(|e| e.to_string())?;
+    crate::settings::write_atomic(&d.join("backup.json"), serde_json::to_string_pretty(&b).unwrap_or_default().as_bytes())
+        .map_err(|e| e.to_string())?;
     prune(keep);
     Ok(Some(b))
 }
@@ -261,7 +262,9 @@ pub fn restore(host: &Path, source: &str, id: &str, only: &[String], keep: usize
     }
     let dst = crate::install::profiles_dir(host).ok_or("Profiles folder not found.")?;
     // keep what's there now, in case the restore was a mistake
-    create(host, "before restore", keep)?;
+    if !profile_files(&dst).is_empty() {
+        create(host, "before restore", keep)?;
+    }
     for (stem, f) in &picked {
         let bytes = std::fs::read(f).map_err(|e| format!("{stem}: {e}"))?;
         crate::settings::write_atomic(&dst.join(format!("{stem}.json")), &bytes).map_err(|e| format!("{stem}: {e}"))?;

@@ -113,7 +113,7 @@
             </div>
             <div class="cmd-block cmd-who">
               <div class="label">Playing as</div>
-              <div class="who" id="whoBtn" tabindex="0">
+              <div class="who" id="whoBtn" tabindex="0" role="button" aria-haspopup="true">
                 <div class="who-avatar" id="whoAvatar">?</div>
                 <div class="who-text"><b id="whoName">No profile</b><small id="whoSub">Pick an account</small></div>
                 <svg class="who-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
@@ -367,7 +367,7 @@
             <div class="spacer"></div>
             <button class="ghost sm" id="logOpen">Open folder</button>
             <button class="ghost sm" id="logCopy" title="Copies the lines shown">Copy</button>
-            <button class="ghost sm" id="logSave" title="Saves the full unfiltered log">Save</button>
+            <button class="ghost sm" id="logSave" title="Saves up to the last 6000 lines, unfiltered">Save</button>
             <button class="ghost sm" id="logClear">Clear</button>
           </div>
         </section>
@@ -792,7 +792,7 @@
 
     <!-- confirm -->
     <div class="overlay" id="modal" hidden>
-      <div class="modal card">
+      <div class="modal card" role="alertdialog" aria-labelledby="modalTitle" aria-describedby="modalBody">
         <h3 id="modalTitle"></h3>
         <p id="modalBody"></p>
         <div class="modal-actions">
@@ -830,6 +830,6 @@
 
     <div class="toast" id="toast"></div>
 
-    <script src="app.js"></script>
+    <script type="module" src="js/main.js"></script>
   </body>
 </html>

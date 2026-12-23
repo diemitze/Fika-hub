@@ -1,8 +1,16 @@
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
 const KEEP: usize = 3000;
+
+// an append between a rewrite's read and write would be lost
+static FILE: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    FILE.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub fn path() -> PathBuf {
     crate::settings::install_dir().join("history.jsonl")
@@ -20,6 +28,7 @@ pub fn record(kind: &str, detail: Value) {
     if let (Some(m), Value::Object(d)) = (ev.as_object_mut(), detail) {
         m.extend(d);
     }
+    let _g = lock();
     let p = path();
     let _ = std::fs::create_dir_all(p.parent().unwrap());
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
@@ -38,6 +47,7 @@ pub fn read(limit: usize) -> Vec<Value> {
 
 /// Drops every event older than `keep_from`, so a running session survives a clear.
 pub fn clear(keep_from: Option<u64>) {
+    let _g = lock();
     let Some(from) = keep_from else {
         let _ = std::fs::remove_file(path());
         return;
@@ -53,14 +63,16 @@ pub fn clear(keep_from: Option<u64>) {
         })
         .map(|l| format!("{l}\n"))
         .collect();
-    let _ = std::fs::write(path(), kept);
+    let _ = crate::settings::write_atomic(&path(), kept.as_bytes());
 }
 
 /// Called once at startup so the file can't grow forever.
 pub fn trim() {
+    let _g = lock();
     let text = std::fs::read_to_string(path()).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     if lines.len() > KEEP * 2 {
-        let _ = std::fs::write(path(), lines[lines.len() - KEEP..].join("\n") + "\n");
+        let kept = lines[lines.len() - KEEP..].join("\n") + "\n";
+        let _ = crate::settings::write_atomic(&path(), kept.as_bytes());
     }
 }

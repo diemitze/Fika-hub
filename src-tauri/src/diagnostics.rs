@@ -93,7 +93,7 @@ pub fn build(core: &Core, out: &Path) -> Result<(), String> {
         info += &format!("port {}  ip {:?}  backendIp {:?}\n", install::server_port(h), ip, backend);
     }
     add("versions.txt", info.as_bytes())?;
-    add("checks.txt", crate::health::report_text(core).as_bytes())?;
+    add("checks.txt", mask_ids(&crate::health::report_text(core)).as_bytes())?;
 
     for (i, name) in [(logs::SERVER, "server"), (logs::HEADLESS, "headless"), (logs::GAME, "game")] {
         add(&format!("console/{name}.log"), core.logs.dump(i).as_bytes())?;
@@ -134,4 +134,25 @@ pub fn build(core: &Core, out: &Path) -> Result<(), String> {
     }
     zip.finish().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn mask_ids(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut run = String::new();
+    for c in text.chars().chain(['\0']) {
+        if c.is_ascii_alphanumeric() {
+            run.push(c);
+            continue;
+        }
+        if run.len() == 24 && run.chars().all(|c| c.is_ascii_hexdigit()) {
+            out.push_str("(id)");
+        } else {
+            out.push_str(&run);
+        }
+        run.clear();
+        if c != '\0' {
+            out.push(c);
+        }
+    }
+    out
 }

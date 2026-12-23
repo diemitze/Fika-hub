@@ -448,7 +448,8 @@ async fn send(http: &reqwest::Client, url: &str, body: &serde_json::Value, edit:
         .body(body.to_string())
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        // the URL carries the webhook token
+        .map_err(|e| e.without_url().to_string())?;
     let code = res.status();
     if code.as_u16() == 404 && edit.is_some() {
         return Ok(None);

@@ -2,7 +2,16 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 fn dir(root_key: &str) -> PathBuf {
-    crate::settings::data_dir().join("snapshots").join(root_key)
+    crate::settings::install_dir().join("snapshots").join(root_key)
+}
+
+/// Snapshots used to be shared. They can't be told apart, so the first install to load takes them.
+pub fn adopt_legacy() {
+    let old = crate::settings::data_dir().join("snapshots");
+    let new = crate::settings::install_dir().join("snapshots");
+    if old != new && !new.exists() {
+        let _ = std::fs::rename(old, new);
+    }
 }
 
 fn safe(s: &str) -> Result<&str, String> {
@@ -70,7 +79,8 @@ pub fn create(root_key: &str, root: &Path, name: &str) -> Result<Snapshot, Strin
         name.trim().to_string()
     };
     let s = Snapshot { id, name, created, files };
-    std::fs::write(base.join("snapshot.json"), serde_json::to_string_pretty(&s).unwrap_or_default()).map_err(|e| e.to_string())?;
+    crate::settings::write_atomic(&base.join("snapshot.json"), serde_json::to_string_pretty(&s).unwrap_or_default().as_bytes())
+        .map_err(|e| e.to_string())?;
     Ok(s)
 }
 
