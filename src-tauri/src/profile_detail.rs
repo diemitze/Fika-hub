@@ -348,6 +348,29 @@ pub fn detail(host: &Path, id: &str) -> Option<Detail> {
 
     let root = crate::install::spt_root(host)?;
     let db = db(&root);
+
+    let chapters = crate::escapes::chapters(pmc.and_then(|p| p.get("Quests")));
+    let story = (!chapters.is_empty()).then(|| {
+        let mut rows: Vec<Row> = chapters
+            .iter()
+            .map(|(id, st)| {
+                let state = match st {
+                    4 => "Done",
+                    5..=7 => "Failed",
+                    _ => "In progress",
+                };
+                text_row(&db.name(&format!("{id} name")).unwrap_or_else(|| "Chapter".into()), state.into())
+            })
+            .collect();
+        let pass = pmc.and_then(|p| p.pointer("/BattlePassProgress/0"));
+        if let Some((done, total)) = pass.and_then(|p| Some((p.get("completed")?.as_i64()?, p.get("total")?.as_i64()?))) {
+            rows.push(text_row("Season pass rewards", format!("{done} of {total}")));
+        }
+        Group {
+            title: "Story".into(),
+            rows,
+        }
+    });
     let nick = profile.nickname.clone();
 
     // stash and gear value: every item counts once, under whichever root it sits in
@@ -537,7 +560,10 @@ pub fn detail(host: &Path, id: &str) -> Option<Detail> {
         killed,
         other_exits,
         avg_life_secs: avg_life,
-        groups: vec![combat, health, looting, experience],
+        groups: [Some(combat), story, Some(health), Some(looting), Some(experience)]
+            .into_iter()
+            .flatten()
+            .collect(),
         weapons,
         targets,
         damage_taken,

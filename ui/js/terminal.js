@@ -81,6 +81,30 @@ export function paintHero(lobby) {
   $("heroSub").textContent = sub;
 }
 
+const CHAPTERS = 10;
+
+// Terminal gets its own card in the raid list
+export function terminalRaid(r, names, more, players) {
+  const since = Math.min(...players.filter((p) => p.activity === 1 && names.includes(p.nickname) && p.since > 0).map((p) => p.since));
+  const time = Number.isFinite(since) ? dur(Math.max(0, Math.floor(Date.now() / 1000 - since))).split(" ")[0] : "";
+  const phase = ["Approaching the port", "Looking for a way out", "Leaving the port"][r.status] || "At the port";
+  const party = names
+    .map((n) => {
+      const prof = state.profiles.find((p) => p.nickname === n);
+      const bits = prof ? [`Lv ${prof.level}`] : [];
+      const story = prof?.story;
+      const bar = story == null ? "" : `<i title="Story chapters finished"><u style="width:${(story / CHAPTERS) * 100}%"></u></i>`;
+      if (story != null) bits.push(`story ${story}/${CHAPTERS}`);
+      return `<div class="tm-who"><b>${esc(n)}</b><small>${bits.join(" · ")}</small>${bar}</div>`;
+    })
+    .join("");
+  return `<div class="terminal-raid">
+    <div class="tm-head"><b>Terminal</b><span>${phase}</span><em>${time}</em></div>
+    <div class="tm-party">${party}${more ? `<div class="tm-who"><b>+${more}</b></div>` : ""}</div>
+    <small class="tm-foot">${r.side === 1 ? "Scav" : "PMC"}${r.headless ? " · headless host" : ""}</small>
+  </div>`;
+}
+
 // ---- ceremony ----
 
 function nextCeremony() {

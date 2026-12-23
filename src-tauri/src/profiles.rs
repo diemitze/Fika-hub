@@ -30,6 +30,8 @@ pub struct Profile {
     pub headshots: i64,
     /// Story endings reached, with the unlock time
     pub endings: Vec<(String, u64)>,
+    /// Story chapters finished, None where the game has no story
+    pub story: Option<i64>,
     pub win_streak: i64,
     pub longest_streak: i64,
     pub lifetime_secs: i64,
@@ -156,6 +158,7 @@ fn parse(path: &Path) -> Option<Profile> {
         && root.get("inraid").is_some()
         && root.get("insurance").is_some();
 
+    let chapters = crate::escapes::chapters(pmc.and_then(|p| p.get("Quests")));
     let nickname = s(pinfo, "Nickname");
     let bounds = level_bounds(path, n(pinfo, "Level"));
     Some(Profile {
@@ -189,6 +192,7 @@ fn parse(path: &Path) -> Option<Profile> {
             .unwrap_or(0),
         valid,
         saved_ago: 0,
+        story: (!chapters.is_empty()).then(|| chapters.iter().filter(|(_, st)| *st == 4).count() as i64),
         endings: crate::escapes::in_achievements(pmc.and_then(|p| p.get("Achievements"))),
     })
 }

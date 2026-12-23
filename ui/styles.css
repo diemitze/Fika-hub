@@ -4034,3 +4034,93 @@ button:focus-visible,
     animation: none;
   }
 }
+
+/* ---------- terminal raid card ---------- */
+.terminal-raid {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(232, 184, 92, 0.5);
+  background:
+    radial-gradient(420px 130px at 50% 115%, rgba(232, 184, 92, 0.28), transparent 70%),
+    linear-gradient(180deg, #11151d, #0b0e13);
+}
+/* searchlight passing over the card */
+.terminal-raid::before {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  width: 70px;
+  left: -120px;
+  transform: rotate(18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 236, 190, 0.1), transparent);
+  animation: searchlight 7s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes searchlight {
+  60%,
+  100% {
+    left: calc(100% + 60px);
+  }
+}
+.tm-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.tm-head b {
+  font: 800 20px var(--display);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.tm-head span {
+  color: var(--muted);
+}
+.tm-head em {
+  margin-left: auto;
+  font: 700 13px var(--mono);
+  font-style: normal;
+}
+.tm-party {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+.tm-who {
+  position: relative;
+  flex: 1 1 130px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(9, 11, 14, 0.6);
+  border: 1px solid var(--line);
+}
+.tm-who b {
+  display: block;
+  font: 600 14px var(--display);
+}
+.tm-who small,
+.tm-foot {
+  color: var(--faint);
+}
+.tm-who i {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.tm-who u {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--gold);
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-raid::before {
+    animation: none;
+  }
+}

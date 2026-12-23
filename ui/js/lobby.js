@@ -1,7 +1,7 @@
 import { $, ACTIVITY, invoke, state } from "./core.js";
 import { avatarHtml, dur, esc, mapName, setHtml } from "./helpers.js";
 import { countTo } from "./install.js";
-import { paintHero } from "./terminal.js";
+import { paintHero, terminalRaid } from "./terminal.js";
 
 // ============================ lobby ============================
 
@@ -65,6 +65,7 @@ function renderLobby(l) {
             shown
               .map((n, i) => `<span class="who-avatar av${i === 0 && r.headless ? " hl-host" : ""}" title="${tip(n, i)}">${avatarHtml()}</span>`)
               .join("") + (more ? `<span class="who-avatar av-more">+${more}</span>` : "");
+          if (r.location.toLowerCase() === "terminal") return terminalRaid(r, shown, more, players);
           return `<div class="lobby-raid ${cls}">
           <span class="rdot"></span>
           <b>${esc(mapName(r.location))}</b>

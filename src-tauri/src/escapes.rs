@@ -13,6 +13,34 @@ const ENDINGS: [(&str, [&str; 2]); 4] = [
     ("fallen", ["68e8f042b8efa2bbeb009d89", "68f76344bc0e8927900279f0"]),
 ];
 
+/// The 1.0 story chapters, each one a quest.
+pub const CHAPTERS: [&str; 10] = [
+    "68cbd33676fe74b1e80bfd91",
+    "68cbcdc4c964ab83cc0c928e",
+    "68da33fe00868edcb6025ac4",
+    "68da36cf7cff54fc6109874a",
+    "6900927ab7d28358f80b9421",
+    "68e784b7fa3f1fa3770094ba",
+    "6903d779fdfc4078740a4bd0",
+    "69052e18e680c2d3e3034d3a",
+    "68e3a35002661eb2d30ce387",
+    "69d38381cea4b428690ea1d9",
+];
+
+/// Quest status of each chapter the profile has touched.
+pub fn chapters(quests: Option<&serde_json::Value>) -> Vec<(&'static str, i64)> {
+    let Some(list) = quests.and_then(|v| v.as_array()) else {
+        return vec![];
+    };
+    CHAPTERS
+        .iter()
+        .filter_map(|id| {
+            let q = list.iter().find(|q| q.get("qid").and_then(|v| v.as_str()) == Some(id))?;
+            Some((*id, q.get("status")?.as_i64()?))
+        })
+        .collect()
+}
+
 const GOLD: u32 = 0xd9a441;
 
 #[derive(Serialize, Deserialize, Clone)]
