@@ -97,3 +97,7 @@ export async function call(cmd, args) {
     throw e;
   }
 }
+
+const RANKS = ["Rookie", "Survivor", "Hardened", "Relentless", "Reborn", "Initiate", "Conductor"];
+// empty while unranked
+export const rankName = (n) => RANKS[n - 1] || "";

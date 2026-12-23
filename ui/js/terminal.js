@@ -1,5 +1,5 @@
 import { $, $$, invoke, state } from "./core.js";
-import { ago, dur, esc, setHtml } from "./helpers.js";
+import { ago, avatarHtml, dur, esc, rankName, setHtml } from "./helpers.js";
 import { plural } from "./launch.js";
 
 // ============================ terminal + escapes ============================
@@ -81,27 +81,27 @@ export function paintHero(lobby) {
   $("heroSub").textContent = sub;
 }
 
-const CHAPTERS = 10;
-
 // Terminal gets its own card in the raid list
 export function terminalRaid(r, names, more, players) {
   const since = Math.min(...players.filter((p) => p.activity === 1 && names.includes(p.nickname) && p.since > 0).map((p) => p.since));
-  const time = Number.isFinite(since) ? dur(Math.max(0, Math.floor(Date.now() / 1000 - since))).split(" ")[0] : "";
-  const phase = ["Approaching the port", "Looking for a way out", "Leaving the port"][r.status] || "At the port";
+  // whole minutes, a ticking value would rebuild the card and restart its animations
+  const mins = Number.isFinite(since) ? Math.max(0, Math.floor((Date.now() / 1000 - since) / 60)) : 0;
+  const count = names.length + more;
+  const title =
+    r.status === 0 ? "Heading for the port" : r.status === 2 ? "Leaving the port" : `${plural(count, "player")} about to make it out`;
   const party = names
     .map((n) => {
       const prof = state.profiles.find((p) => p.nickname === n);
-      const bits = prof ? [`Lv ${prof.level}`] : [];
-      const story = prof?.story;
-      const bar = story == null ? "" : `<i title="Story chapters finished"><u style="width:${(story / CHAPTERS) * 100}%"></u></i>`;
-      if (story != null) bits.push(`story ${story}/${CHAPTERS}`);
-      return `<div class="tm-who"><b>${esc(n)}</b><small>${bits.join(" · ")}</small>${bar}</div>`;
+      const sub = prof ? [`Lv ${prof.level}`, rankName(prof.leagueRank)].filter(Boolean).join(" · ") : "";
+      return `<div class="tm-who"><span class="who-avatar av">${avatarHtml()}</span><div><b>${esc(n)}</b><small>${sub}</small></div></div>`;
     })
     .join("");
   return `<div class="terminal-raid">
-    <div class="tm-head"><b>Terminal</b><span>${phase}</span><em>${time}</em></div>
+    <div class="tm-scene" aria-hidden="true"><i class="tm-sun"></i><i class="tm-port"></i><i class="tm-sea"></i><i class="tm-sea back"></i></div>
+    <div class="tm-head"><b>Terminal</b><em>${mins ? mins + "m" : "just arrived"}</em></div>
+    <p>${title}</p>
     <div class="tm-party">${party}${more ? `<div class="tm-who"><b>+${more}</b></div>` : ""}</div>
-    <small class="tm-foot">${r.side === 1 ? "Scav" : "PMC"}${r.headless ? " · headless host" : ""}</small>
+    <div class="tm-route"><span>Tarkov</span><i></i><span>Out</span></div>
   </div>`;
 }
 

@@ -1,5 +1,5 @@
 import { $, $$, MODE_TEXT, invoke, noGame, state } from "./core.js";
-import { ago, avatarHtml, dur, esc, human, paintAvatar, toast } from "./helpers.js";
+import { ago, avatarHtml, dur, esc, human, paintAvatar, toast, rankName } from "./helpers.js";
 import { saveSettings } from "./settings.js";
 import { refreshHealth } from "./install.js";
 import { paintXp } from "./stats.js";
@@ -79,8 +79,20 @@ document.querySelector(".cmd-who").addEventListener("focusout", (e) => {
   if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) $("whoMenu").hidden = true;
 });
 
+// hidden on installs older than 5.0, which have neither
+function paintRank(p) {
+  $("opRankRow").hidden = !!p && p.tarCoins == null;
+  const rank = p?.leagueRank || 0;
+  $("opRankRow").classList.toggle("ranked", !!rankName(rank));
+  $("opRankEmblem").textContent = rankName(rank) ? rank : "-";
+  $("opRank").textContent = rankName(rank) || "Unranked";
+  $("opPips").innerHTML = Array.from({ length: 7 }, (_, i) => `<i class="${i < rank ? "on" : ""}"></i>`).join("");
+  $("opCoins").textContent = (p?.tarCoins || 0).toLocaleString();
+}
+
 function renderOperator() {
   const p = state.profiles.find((x) => x.id === state.profileId);
+  paintRank(p);
   if (!p) {
     $("opName").textContent = "No profile";
     $("opSub").textContent = "Nothing to show yet";
