@@ -11,7 +11,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 const overlays = $$(".overlay");
-const CLOSERS = { modal: "modalNo", checks: "checksClose", statsOv: "statsClose", drawer: "drawerClose", setup: "setupDone" };
+const CLOSERS = { modal: "modalNo", checks: "checksClose", statsOv: "statsClose", drawer: "drawerClose", setup: "setupDone", escapeOv: "escapeClose" };
 const layers = [];
 
 function syncOverlays() {

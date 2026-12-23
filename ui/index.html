@@ -102,6 +102,10 @@
         <!-- ======================= DASHBOARD ======================= -->
         <section class="page active" id="page-dashboard">
           <div class="command card">
+            <div class="hero">
+              <h1 id="heroTitle">Ready when you are</h1>
+              <p id="heroSub">Pick how to launch</p>
+            </div>
             <div class="cmd-block cmd-mode">
               <div class="label">Launch mode</div>
               <div class="seg" id="modeSeg">
@@ -231,6 +235,14 @@
                 <span class="count" id="onlineCount">0</span>
               </div>
               <div class="players" id="playerList"></div>
+            </div>
+
+            <div class="card wayout" id="wayOut">
+              <div class="card-head">
+                <h3>The way out</h3>
+                <span class="count" id="wayCount" title="Players who have escaped Tarkov">0</span>
+              </div>
+              <div class="ways" id="wayList"></div>
             </div>
 
             <div class="card operator" id="operator">
@@ -829,6 +841,17 @@
     </div>
 
     <div class="toast" id="toast"></div>
+
+    <div class="overlay" id="escapeOv" hidden role="dialog" aria-modal="true" aria-labelledby="escName">
+      <canvas id="escSky"></canvas>
+      <div class="esc-body">
+        <p class="esc-kicker">Escaped from Tarkov</p>
+        <h2 id="escName"></h2>
+        <div class="esc-ending"><b id="escEnding"></b><span id="escLine"></span></div>
+        <div class="esc-stats" id="escStats"></div>
+        <button class="ghost" id="escapeClose">Continue</button>
+      </div>
+    </div>
 
     <script type="module" src="js/main.js"></script>
   </body>

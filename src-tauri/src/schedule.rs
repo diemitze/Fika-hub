@@ -171,6 +171,7 @@ pub(crate) fn map_name(id: &str) -> String {
         "tarkovstreets" => "Streets",
         "sandbox" | "sandbox_high" => "Ground Zero",
         "labyrinth" => "Labyrinth",
+        "terminal" => "Terminal",
         _ => id,
     }
     .to_string()

@@ -1,3 +1,4 @@
+import { pollEscapes } from "./terminal.js";
 import { $, $$, appWindow, invoke, state } from "./core.js";
 import { toast } from "./helpers.js";
 import { goto } from "./nav.js";
@@ -38,6 +39,8 @@ export async function boot() {
   // slower only, the backend drops lines if the UI falls too far behind
   every(500, 1500, pollLogs);
   every(3000, 15000, pollLobby);
+  pollEscapes();
+  every(5000, 15000, pollEscapes);
   every(15000, 60000, () => refreshProfiles().catch(() => {}));
   setInterval(checkMinimized, 500);
   window.addEventListener("focus", checkMinimized);

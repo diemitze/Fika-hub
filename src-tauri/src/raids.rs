@@ -126,6 +126,10 @@ pub fn start(core: Arc<Core>) {
 
 fn tick(core: &Core) {
     let lobby = crate::schedule::lobby(core);
+    crate::escapes::check(core);
+    if let Some(l) = &lobby {
+        crate::escapes::watch_terminal(core, l);
+    }
     let host = crate::host_dir(&core.settings.lock().unwrap());
     let in_raid: BTreeSet<String> = lobby
         .as_ref()

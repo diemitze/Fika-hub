@@ -3,6 +3,7 @@
 mod backups;
 mod configs;
 mod diagnostics;
+mod escapes;
 mod fika;
 mod health;
 mod history;
@@ -610,6 +611,16 @@ fn notify_test() {
 }
 
 #[tauri::command(async)]
+fn escape_list() -> Vec<escapes::Escape> {
+    escapes::list()
+}
+
+#[tauri::command(async)]
+fn escapes_seen() {
+    escapes::mark_shown();
+}
+
+#[tauri::command(async)]
 fn list_profiles(core: Ctx) -> Vec<profiles::Profile> {
     let s = core.settings.lock().unwrap().clone();
     host_dir(&s).map(|h| profiles::list(&h)).unwrap_or_default()
@@ -893,6 +904,8 @@ fn main() {
             history,
             history_clear,
             raids_list,
+            escape_list,
+            escapes_seen,
             raids_clear,
             export_diagnostics,
             health_check,

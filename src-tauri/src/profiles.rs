@@ -28,6 +28,8 @@ pub struct Profile {
     pub boss_kills: i64,
     pub scav_kills: i64,
     pub headshots: i64,
+    /// Story endings reached, with the unlock time
+    pub endings: Vec<(String, u64)>,
     pub win_streak: i64,
     pub longest_streak: i64,
     pub lifetime_secs: i64,
@@ -187,6 +189,7 @@ fn parse(path: &Path) -> Option<Profile> {
             .unwrap_or(0),
         valid,
         saved_ago: 0,
+        endings: crate::escapes::in_achievements(pmc.and_then(|p| p.get("Achievements"))),
     })
 }
 

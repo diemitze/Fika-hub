@@ -1,6 +1,7 @@
 import { $, ACTIVITY, invoke, state } from "./core.js";
 import { avatarHtml, dur, esc, mapName, setHtml } from "./helpers.js";
 import { countTo } from "./install.js";
+import { paintHero } from "./terminal.js";
 
 // ============================ lobby ============================
 
@@ -41,6 +42,7 @@ export function playerStatus(p, raids) {
 
 function renderLobby(l) {
   state.lobby = l;
+  paintHero(l);
   const raids = l?.raids || [];
   const players = l?.players || [];
   // one failed poll must not forget who was already here
