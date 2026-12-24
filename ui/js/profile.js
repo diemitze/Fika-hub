@@ -86,6 +86,8 @@ function paintRank(p) {
   $("opRankRow").classList.toggle("ranked", !!rankName(rank));
   $("opRankEmblem").textContent = rankName(rank) ? rank : "-";
   $("opRank").textContent = rankName(rank) || "Unranked";
+  const points = p?.leagueNext ? `${p.leaguePoints} of ${p.leagueNext} points` : p?.leaguePoints ? `${p.leaguePoints} points` : "";
+  $("opRankPoints").textContent = "League rank" + (points && ` · ${points}`);
   $("opPips").innerHTML = Array.from({ length: 7 }, (_, i) => `<i class="${i < rank ? "on" : ""}"></i>`).join("");
   $("opCoins").textContent = (p?.tarCoins || 0).toLocaleString();
 }

@@ -4,13 +4,16 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
-#[derive(Serialize, Deserialize, Clone, Copy, Default)]
+#[derive(Serialize, Deserialize, Clone, Copy, Default, Debug, PartialEq)]
 pub struct Geom {
     x: i32,
     y: i32,
     w: u32,
     h: u32,
     max: bool,
+    /// middle of the screen the window belongs on, which a maximized window's normal spot doesn't tell
+    #[serde(default)]
+    home: Option<(i32, i32)>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -105,26 +108,116 @@ pub fn recheck() {
     });
 }
 
-/// Called on move and resize. Keeps the last normal size while maximized so un-maximizing lands right.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Screen {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+impl Screen {
+    fn of(m: &tauri::Monitor) -> Self {
+        let (p, s) = (m.position(), m.size());
+        Self {
+            x: p.x,
+            y: p.y,
+            w: s.width as i32,
+            h: s.height as i32,
+        }
+    }
+    fn has(&self, (x, y): (i32, i32)) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+    fn middle(&self) -> (i32, i32) {
+        (self.x + self.w / 2, self.y + self.h / 2)
+    }
+}
+
+impl Geom {
+    fn middle(&self) -> (i32, i32) {
+        (self.x + self.w as i32 / 2, self.y + self.h as i32 / 2)
+    }
+
+    fn home_of(&self, screens: &[Screen]) -> Option<Screen> {
+        let at = self.home.unwrap_or_else(|| self.middle());
+        screens.iter().copied().find(|s| s.has(at))
+    }
+
+    /// Where the normal window goes on its home screen. The saved spot when it's there, centred otherwise.
+    fn spot(&self, s: &Screen) -> (i32, i32, u32, u32) {
+        let fits = (self.w as i32) < s.w && (self.h as i32) < s.h;
+        if s.has(self.middle()) && fits {
+            return (self.x, self.y, self.w, self.h);
+        }
+        let (w, h) = if fits && self.w >= 600 && self.h >= 400 {
+            (self.w as i32, self.h as i32)
+        } else {
+            (1320.min(s.w - 80), 840.min(s.h - 80))
+        };
+        (s.x + (s.w - w) / 2, s.y + (s.h - h) / 2, w as u32, h as u32)
+    }
+}
+
+fn screens(w: &tauri::Window) -> Vec<Screen> {
+    w.available_monitors().unwrap_or_default().iter().map(Screen::of).collect()
+}
+
+fn mouse_down() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 }
+}
+
+static MINIMIZED: AtomicBool = AtomicBool::new(false);
+static RETURNING: AtomicBool = AtomicBool::new(false);
+
+/// Called on move and resize. Learns the window's place, but only from moves the user made.
 pub fn track(w: &tauri::Window) {
     if w.is_minimized().unwrap_or(false) {
+        MINIMIZED.store(true, Relaxed);
         return;
     }
-    // with the game up, only a drag the user made counts, and that needs focus. Tarkov's
-    // shoves happen while the window is in the background, so they never become "home".
-    if guarding() && !w.is_focused().unwrap_or(false) {
+    came_back(w);
+    // Tarkov, sleeping screens and Windows itself move the window too, mostly while it's in the background
+    if RETURNING.load(Relaxed) || !w.is_focused().unwrap_or(false) {
         return;
     }
-    let max = w.is_maximized().unwrap_or(false);
+    let Ok(Some(now)) = w.current_monitor() else { return };
+    let now = Screen::of(&now);
+    let known = with(|f| f.window);
+    // home is asleep or unplugged, so only a drag means the user wants it elsewhere
+    if known.is_some_and(|g| g.home_of(&screens(w)).is_none()) && !mouse_down() {
+        return;
+    }
+    let (Ok(p), Ok(s)) = (w.outer_position(), w.inner_size()) else {
+        return;
+    };
+    // the size changes a moment before the maximized flag does
+    let max = w.is_maximized().unwrap_or(false) || (s.width as i32 >= now.w && s.height as i32 >= now.h - 1);
     with(|f| {
         let mut g = f.window.unwrap_or_default();
         g.max = max;
+        g.home = Some(now.middle());
         if !max {
-            if let (Ok(p), Ok(s)) = (w.outer_position(), w.inner_size()) {
-                (g.x, g.y, g.w, g.h) = (p.x, p.y, s.width, s.height);
-            }
+            (g.x, g.y, g.w, g.h) = (p.x, p.y, s.width, s.height);
         }
         f.window = Some(g);
+    });
+}
+
+/// After a restore from minimized, Windows sometimes picks the main screen. Checks a few times and undoes it.
+fn came_back(w: &tauri::Window) {
+    if !MINIMIZED.swap(false, Relaxed) {
+        return;
+    }
+    RETURNING.store(true, Relaxed);
+    let w = w.clone();
+    std::thread::spawn(move || {
+        for wait in [60, 200, 500] {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            snap_now(&w);
+        }
+        RETURNING.store(false, Relaxed);
     });
 }
 
@@ -136,16 +229,14 @@ pub fn flush() {
 
 pub fn restore(w: &WebviewWindow) {
     let Some(g) = with(|f| f.window) else { return };
-    // skip a spot that's now off every monitor, e.g. an unplugged second screen
-    let on_screen = w.available_monitors().unwrap_or_default().iter().any(|m| {
-        let (p, s) = (m.position(), m.size());
-        g.x + 80 > p.x && g.x < p.x + s.width as i32 - 80 && g.y >= p.y - 10 && g.y < p.y + s.height as i32 - 60
-    });
-    if g.w >= 600 && g.h >= 400 {
-        let _ = w.set_size(PhysicalSize::new(g.w, g.h));
-    }
-    if on_screen {
-        let _ = w.set_position(PhysicalPosition::new(g.x, g.y));
+    // without its screen, e.g. an unplugged second one, it opens centred on the main one
+    if let Some(home) = g.home_of(&screens(&w.as_ref().window())) {
+        let (x, y, width, height) = g.spot(&home);
+        // twice, moving to a screen with other scaling resizes the window
+        for _ in 0..2 {
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+            let _ = w.set_size(PhysicalSize::new(width, height));
+        }
     }
     if g.max {
         let _ = w.maximize();
@@ -154,6 +245,7 @@ pub fn restore(w: &WebviewWindow) {
 
 /// On focus while the game runs, puts the window back on the screen it was saved on.
 pub fn snap_back(w: &tauri::Window) {
+    came_back(w);
     if !guarding() {
         return;
     }
@@ -170,25 +262,73 @@ fn snap_now(w: &tauri::Window) {
     if w.is_minimized().unwrap_or(false) {
         return;
     }
-    let (cx, cy) = (g.x + g.w as i32 / 2, g.y + g.h as i32 / 2);
-    let contains = |m: &tauri::Monitor| {
-        let (p, s) = (m.position(), m.size());
-        cx >= p.x && cx < p.x + s.width as i32 && cy >= p.y && cy < p.y + s.height as i32
-    };
-    let monitors = w.available_monitors().unwrap_or_default();
-    let Some(home) = monitors.iter().find(|m| contains(m)) else {
-        return;
-    };
+    let Some(home) = g.home_of(&screens(w)) else { return };
     let Ok(Some(now)) = w.current_monitor() else { return };
-    if now.position() == home.position() {
+    if Screen::of(&now) == home {
         return;
     }
     let was_max = w.is_maximized().unwrap_or(false);
     if was_max {
         let _ = w.unmaximize();
     }
-    let _ = w.set_position(PhysicalPosition::new(g.x, g.y));
+    let (x, y, width, height) = g.spot(&home);
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+    let _ = w.set_size(PhysicalSize::new(width, height));
     if g.max || was_max {
         let _ = w.maximize();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MAIN: Screen = Screen {
+        x: 0,
+        y: 0,
+        w: 2560,
+        h: 1440,
+    };
+    const SIDE: Screen = Screen {
+        x: -1920,
+        y: 359,
+        w: 1920,
+        h: 1080,
+    };
+
+    #[test]
+    fn a_maximized_window_keeps_its_own_screen() {
+        // the normal spot is on the main screen, but it was maximized on the side one
+        let g = Geom {
+            x: 600,
+            y: 300,
+            w: 1320,
+            h: 840,
+            max: true,
+            home: Some(SIDE.middle()),
+        };
+        assert_eq!(g.home_of(&[MAIN, SIDE]), Some(SIDE));
+        assert_eq!(g.spot(&SIDE), (-1620, 479, 1320, 840));
+        assert_eq!(g.home_of(&[MAIN]), None);
+    }
+
+    #[test]
+    fn a_normal_window_keeps_its_exact_spot() {
+        let g = Geom {
+            x: -1800,
+            y: 400,
+            w: 1400,
+            h: 900,
+            max: false,
+            home: Some(SIDE.middle()),
+        };
+        assert_eq!(g.spot(&SIDE), (-1800, 400, 1400, 900));
+    }
+
+    #[test]
+    fn a_full_screen_sized_spot_is_replaced() {
+        let old: Geom = serde_json::from_str(r#"{"x":-8,"y":-8,"w":2560,"h":1439,"max":true}"#).unwrap();
+        assert_eq!(old.home_of(&[MAIN, SIDE]), Some(MAIN));
+        assert_eq!(old.spot(&MAIN), (620, 300, 1320, 840));
     }
 }
