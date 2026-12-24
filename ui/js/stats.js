@@ -174,7 +174,7 @@ function renderStats(d, live) {
       ${barList("Kills by target", d.targets)}
       ${barList("Damage taken", d.damageTaken, "d")}
       ${barList("Top skills", d.skills)}
-      ${d.groups.map((g) => `<div class="st-card"><h4>${esc(g.title)}</h4>${g.rows.map((r) => `<div class="st-row"><span>${esc(r.label)}</span><b>${esc(r.value)}</b></div>`).join("")}</div>`).join("")}
+      ${d.groups.map((g) => `<div class="st-card"><h4>${esc(g.title)}</h4>${g.rows.map((r) => `<div class="st-row"><span>${esc(r.label)}${r.note ? `<small>${esc(r.note)}</small>` : ""}</span><b>${esc(r.value)}</b></div>`).join("")}</div>`).join("")}
     </div>`;
 }
 

@@ -74,7 +74,7 @@ async function checkMinimized() {
 }
 
 // ---- remembered UI state (ui.json next to settings) ----
-const UI_TOGGLES = ["logWrap", "logQuiet", "logMask", "logFollow", "cfgAll"];
+const UI_TOGGLES = ["logWrap", "logNoise", "logMask", "logFollow", "cfgAll"];
 let uiReady = false,
   uiT;
 export function saveUi() {

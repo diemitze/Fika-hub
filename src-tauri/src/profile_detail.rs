@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 pub struct Row {
     pub label: String,
     pub value: String,
+    pub note: String,
 }
 
 #[derive(Serialize, Default)]
@@ -103,6 +104,7 @@ struct Db {
     names: Value,
     prices: HashMap<String, i64>,
     rarity: HashMap<String, String>,
+    story: crate::story::Quests,
 }
 
 static DB: Mutex<Option<Arc<Db>>> = Mutex::new(None);
@@ -141,6 +143,7 @@ fn db(root: &Path) -> Arc<Db> {
         names: load(root, "locales/global/en.json").unwrap_or_default(),
         prices,
         rarity,
+        story: crate::story::load(root),
     });
     *g = Some(d.clone());
     d
@@ -194,10 +197,12 @@ pub fn detail(host: &Path, id: &str) -> Option<Detail> {
     let row = |label: &str, v: i64| Row {
         label: label.into(),
         value: grouped(v),
+        note: String::new(),
     };
     let text_row = |label: &str, v: String| Row {
         label: label.into(),
         value: v,
+        note: String::new(),
     };
 
     let eft = pmc.and_then(|p| p.pointer("/Stats/Eft"));
@@ -349,17 +354,22 @@ pub fn detail(host: &Path, id: &str) -> Option<Detail> {
     let root = crate::install::spt_root(host)?;
     let db = db(&root);
 
-    let chapters = crate::escapes::chapters(pmc.and_then(|p| p.get("Quests")));
+    let quest_log = pmc.and_then(|p| p.get("Quests"));
+    let chapters = crate::escapes::chapters(quest_log);
     let story = (!chapters.is_empty()).then(|| {
         let mut rows: Vec<Row> = chapters
             .iter()
             .map(|(id, st)| {
-                let state = match st {
-                    4 => "Done",
-                    5..=7 => "Failed",
-                    _ => "In progress",
+                let (value, note) = match st {
+                    4 => ("Done".into(), String::new()),
+                    5..=7 => ("Failed".into(), String::new()),
+                    _ => crate::story::progress(&db.story, id, quest_log).unwrap_or_else(|| ("In progress".into(), String::new())),
                 };
-                text_row(&db.name(&format!("{id} name")).unwrap_or_else(|| "Chapter".into()), state.into())
+                Row {
+                    label: db.name(&format!("{id} name")).unwrap_or_else(|| "Chapter".into()),
+                    value,
+                    note,
+                }
             })
             .collect();
         let pass = pmc.and_then(|p| p.pointer("/BattlePassProgress/0"));

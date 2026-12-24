@@ -176,17 +176,40 @@ fn same_as_latest(files: &[PathBuf]) -> bool {
     files.len() == latest.profiles.len()
         && files.iter().all(|f| {
             let name = f.file_name().unwrap_or_default();
-            matches!((std::fs::read(f), std::fs::read(d.join(name))), (Ok(a), Ok(b)) if a == b)
+            matches!((std::fs::read(f), std::fs::read(d.join(name))), (Ok(a), Ok(b)) if a == b || same_progress(&a, &b))
         })
 }
 
-pub fn create(host: &Path, reason: &str, keep: usize) -> Result<Option<Backup>, String> {
+/// Timers the server rewrites on every start, even when nobody played.
+const TIMERS: [&str; 4] = ["sptUpdateLastRunTimestamp", "UpdateTime", "nextResetTime", "totalInGame"];
+
+fn same_progress(a: &[u8], b: &[u8]) -> bool {
+    fn clean(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(m) => {
+                m.retain(|k, _| !TIMERS.contains(&k.as_str()));
+                m.values_mut().for_each(clean);
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(clean),
+            _ => {}
+        }
+    }
+    let read = |bytes: &[u8]| {
+        let mut v = serde_json::from_slice::<serde_json::Value>(bytes).ok()?;
+        clean(&mut v);
+        Some(v)
+    };
+    matches!((read(a), read(b)), (Some(a), Some(b)) if a == b)
+}
+
+pub fn create(host: &Path, reason: &str, recent: usize) -> Result<Option<Backup>, String> {
     let files = crate::install::profiles_dir(host).map(|d| profile_files(&d)).unwrap_or_default();
     if files.is_empty() {
         return Err("No profiles to back up.".into());
     }
     // launching over and over shouldn't fill the disk with identical copies
     if reason == "launch" && same_as_latest(&files) {
+        prune(recent);
         return Ok(None);
     }
     let created = crate::history::now();
@@ -213,17 +236,48 @@ pub fn create(host: &Path, reason: &str, keep: usize) -> Result<Option<Backup>, 
         profiles,
         source: "app".into(),
     };
-    crate::settings::write_atomic(&d.join("backup.json"), serde_json::to_string_pretty(&b).unwrap_or_default().as_bytes())
-        .map_err(|e| e.to_string())?;
-    prune(keep);
+    crate::settings::write_atomic(
+        &d.join("backup.json"),
+        serde_json::to_string_pretty(&b).unwrap_or_default().as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
+    prune(recent);
     Ok(Some(b))
 }
 
-/// Only automatic backups age out; ones made by hand or before a restore stay.
-fn prune(keep: usize) {
-    let auto: Vec<Backup> = own_list().into_iter().filter(|b| b.reason == "launch").collect();
-    for b in auto.iter().skip(keep.max(1)) {
-        let _ = std::fs::remove_dir_all(dir().join(&b.id));
+const DAY: u64 = 86400;
+
+/// Automatic backups to drop, given all of them newest first. Keeps the newest few,
+/// then one a day for a week and one a week for a month. Manual ones always stay.
+fn surplus(list: &[Backup], recent: usize, now: u64) -> Vec<String> {
+    let mut out = vec![];
+    let mut taken = std::collections::HashSet::new();
+    let mut launches = 0;
+    for b in list {
+        let age = now.saturating_sub(b.created);
+        let keep = match b.reason.as_str() {
+            "launch" => {
+                launches += 1;
+                let slot = if age < 7 * DAY {
+                    (1, b.created / DAY)
+                } else {
+                    (7, b.created / (7 * DAY))
+                };
+                (taken.insert(slot) && age < 35 * DAY) || launches <= recent.max(1)
+            }
+            "before restore" => age < 7 * DAY,
+            _ => true,
+        };
+        if !keep {
+            out.push(b.id.clone());
+        }
+    }
+    out
+}
+
+fn prune(recent: usize) {
+    for id in surplus(&own_list(), recent, crate::history::now()) {
+        let _ = std::fs::remove_dir_all(dir().join(id));
     }
 }
 
@@ -243,7 +297,7 @@ fn safe(s: &str) -> Result<&str, String> {
 }
 
 /// Copies the chosen profiles from a backup over the live ones. An empty list means all of them.
-pub fn restore(host: &Path, source: &str, id: &str, only: &[String], keep: usize) -> Result<usize, String> {
+pub fn restore(host: &Path, source: &str, id: &str, only: &[String], recent: usize) -> Result<usize, String> {
     let src_dir = match source {
         "spt" => spt_dir(host).ok_or("SPT backup folder not found.")?.join(safe(id)?),
         _ => dir().join(safe(id)?),
@@ -252,9 +306,11 @@ pub fn restore(host: &Path, source: &str, id: &str, only: &[String], keep: usize
     for f in profile_files(&src_dir) {
         let stem = f.file_stem().unwrap_or_default().to_string_lossy().to_string();
         if (only.is_empty() || only.contains(&stem)) && entry_of(&f).is_some() {
-            serde_json::from_slice::<serde_json::Value>(&std::fs::read(&f).map_err(|e| e.to_string())?)
+            // read now, the safety copy below may clean this backup up
+            let bytes = std::fs::read(&f).map_err(|e| e.to_string())?;
+            serde_json::from_slice::<serde_json::Value>(&bytes)
                 .map_err(|_| format!("{stem}.json in that backup is damaged, nothing was restored."))?;
-            picked.push((stem, f));
+            picked.push((stem, bytes));
         }
     }
     if picked.is_empty() {
@@ -263,11 +319,10 @@ pub fn restore(host: &Path, source: &str, id: &str, only: &[String], keep: usize
     let dst = crate::install::profiles_dir(host).ok_or("Profiles folder not found.")?;
     // keep what's there now, in case the restore was a mistake
     if !profile_files(&dst).is_empty() {
-        create(host, "before restore", keep)?;
+        create(host, "before restore", recent)?;
     }
-    for (stem, f) in &picked {
-        let bytes = std::fs::read(f).map_err(|e| format!("{stem}: {e}"))?;
-        crate::settings::write_atomic(&dst.join(format!("{stem}.json")), &bytes).map_err(|e| format!("{stem}: {e}"))?;
+    for (stem, bytes) in &picked {
+        crate::settings::write_atomic(&dst.join(format!("{stem}.json")), bytes).map_err(|e| format!("{stem}: {e}"))?;
     }
     Ok(picked.len())
 }
@@ -276,4 +331,55 @@ pub fn open_dir() -> PathBuf {
     let d = dir();
     let _ = std::fs::create_dir_all(&d);
     d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn backup(id: &str, created: u64, reason: &str) -> Backup {
+        Backup {
+            id: id.into(),
+            created,
+            reason: reason.into(),
+            profiles: vec![],
+            source: "app".into(),
+        }
+    }
+
+    #[test]
+    fn old_backups_thin_out() {
+        let now = 1000 * DAY + DAY / 2;
+        let mut list: Vec<Backup> = (0..60 * 4).map(|i| backup(&format!("l{i}"), now - i * DAY / 4, "launch")).collect();
+        list.push(backup("hand", now - 300 * DAY, "manual"));
+        list.push(backup("undo", now - 8 * DAY, "before restore"));
+        list.sort_by_key(|b| std::cmp::Reverse(b.created));
+
+        let gone = surplus(&list, 5, now);
+        let left: Vec<Backup> = list.iter().filter(|b| !gone.contains(&b.id)).cloned().collect();
+        assert!(left.len() <= 18, "{} left", left.len());
+        assert!((0..5).all(|i| left.iter().any(|b| b.id == format!("l{i}"))));
+        for day in 0..7 {
+            assert!(
+                left.iter().any(|b| b.created / DAY == now / DAY - day),
+                "nothing from {day} days ago"
+            );
+        }
+        assert!(left.iter().any(|b| b.created < now - 25 * DAY && b.reason == "launch"));
+        assert!(left.iter().any(|b| b.id == "hand"));
+        assert!(gone.contains(&"undo".into()));
+
+        // a second pass finds nothing more to drop
+        assert!(surplus(&left, 5, now).is_empty());
+    }
+
+    #[test]
+    fn timers_are_not_progress() {
+        let a = br#"{"Health":{"UpdateTime":1,"Energy":5},"Limit":[{"nextResetTime":1}]}"#;
+        let b = br#"{"Health":{"UpdateTime":9,"Energy":5},"Limit":[{"nextResetTime":2}]}"#;
+        let c = br#"{"Health":{"UpdateTime":9,"Energy":4},"Limit":[{"nextResetTime":2}]}"#;
+        assert!(same_progress(a, b));
+        assert!(!same_progress(a, c));
+        assert!(!same_progress(b"{", b"{"));
+    }
 }

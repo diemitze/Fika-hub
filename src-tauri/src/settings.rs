@@ -30,7 +30,8 @@ pub struct Settings {
     pub recent_configs: Vec<String>,
     pub check_before_launch: bool,
     pub backup_on_launch: bool,
-    pub backup_keep: usize,
+    /// newest automatic backups kept, older ones thin out to daily and weekly
+    pub backup_recent: usize,
     pub restart_enabled: bool,
     /// local "HH:MM"
     pub restart_time: String,
@@ -65,7 +66,7 @@ impl Default for Settings {
             recent_configs: vec![],
             check_before_launch: true,
             backup_on_launch: true,
-            backup_keep: 20,
+            backup_recent: 5,
             restart_enabled: false,
             restart_time: "05:00".into(),
             restart_wait_raids: true,

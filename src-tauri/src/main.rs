@@ -19,6 +19,7 @@ mod raids;
 mod schedule;
 mod settings;
 mod snapshots;
+mod story;
 mod ui_state;
 
 use serde::Serialize;
@@ -267,7 +268,7 @@ fn launch(core: Ctx, window: tauri::WebviewWindow, mode: String, profile: Option
     let addr = game_addr(&s, &mode);
     if local_server && s.backup_on_launch {
         if let Some(h) = host.as_deref() {
-            match backups::create(h, "launch", s.backup_keep) {
+            match backups::create(h, "launch", s.backup_recent) {
                 Ok(Some(_)) => core.logs.push_line(logs::SERVER, "[Fika Hub] Profiles backed up.".into()),
                 Ok(None) => {}
                 Err(e) => core.logs.push_line(logs::SERVER, format!("[Fika Hub] Profile backup failed: {e}")),
@@ -461,8 +462,8 @@ async fn backup_list(core: Ctx<'_>) -> Result<Vec<backups::Backup>, String> {
 
 #[tauri::command(async)]
 fn backup_create(core: Ctx) -> Result<Option<backups::Backup>, String> {
-    let keep = core.settings.lock().unwrap().backup_keep;
-    backups::create(&host_or_err(&core)?, "manual", keep)
+    let recent = core.settings.lock().unwrap().backup_recent;
+    backups::create(&host_or_err(&core)?, "manual", recent)
 }
 
 #[tauri::command]
@@ -471,8 +472,8 @@ async fn backup_restore(core: Ctx<'_>, source: String, id: String, profiles: Vec
     if install::port_listening(install::server_port(&host)) {
         return Err("Stop the server first. It keeps profiles in memory and would write them straight back over the backup.".into());
     }
-    let keep = core.settings.lock().unwrap().backup_keep;
-    let n = tauri::async_runtime::spawn_blocking(move || backups::restore(&host, &source, &id, &profiles, keep))
+    let recent = core.settings.lock().unwrap().backup_recent;
+    let n = tauri::async_runtime::spawn_blocking(move || backups::restore(&host, &source, &id, &profiles, recent))
         .await
         .map_err(|e| e.to_string())??;
     history::record("profile_restore", serde_json::json!({ "count": n }));

@@ -14,6 +14,33 @@ const CAP: usize = 6000;
 /// The UI splits a stream into runs at this line, so counts and history are per run.
 pub const RUN_MARK: &str = "[Fika Hub] New run: ";
 
+/// Errors every healthy run logs. logparse.js has the same list for the console.
+const HARMLESS: [&str; 6] = [
+    "Trying to reload asset from disk that is not stored on disk",
+    "Failed getting load state of FSB for audio clip",
+    "custom render path shader needs",
+    "invalid pass index",
+    "Hidden/Video",
+    "UnityEngine.PlayerPrefs",
+];
+
+/// Splits off the timestamp, level and source brackets: true for an error level, and the message.
+fn split_head(line: &str) -> Option<(bool, &str)> {
+    let first = line.strip_prefix('[')?;
+    let (tag, rest) = first.split_once(']')?;
+    let (level, msg) = match rest.strip_prefix('[') {
+        // [time][Level][Source] message
+        Some(r) => {
+            let (level, r) = r.split_once("][")?;
+            (level, r.split_once(']')?.1)
+        }
+        // [Level : Source] message
+        None => (tag.split_once(':')?.0, rest),
+    };
+    let level = level.trim().to_ascii_lowercase();
+    Some((matches!(level.as_str(), "error" | "fatal" | "critical"), msg.trim()))
+}
+
 #[derive(Default)]
 struct Stream {
     lines: VecDeque<(u64, String)>,
@@ -107,17 +134,20 @@ impl Logs {
         s.lines
             .iter()
             .rev()
-            .take(400)
+            .take(3000)
             .take_while(|l| !l.1.starts_with(RUN_MARK))
-            .map(|l| l.1.as_str())
-            .find(|l| {
-                let low = l.to_ascii_lowercase();
-                !l.starts_with("[Fika Hub]")
-                    && (low.contains("exception") || low.contains("[error") || low.contains("[fatal") || low.contains("[critical"))
+            .filter_map(|l| {
+                if l.1.starts_with("[Fika Hub]") || HARMLESS.iter().any(|h| l.1.contains(h)) {
+                    return None;
+                }
+                match split_head(&l.1) {
+                    // stack frames logged as entries of their own say nothing alone
+                    Some((bad, msg)) => (bad && !msg.is_empty() && !msg.starts_with("at ")).then_some(msg),
+                    None => l.1.starts_with("Unhandled exception").then_some(l.1.as_str()),
+                }
             })
-            .map(|l| {
-                // drop the timestamp and level brackets, keep the message
-                let msg = l.rsplit("] ").next().unwrap_or(l).trim();
+            .next()
+            .map(|msg| {
                 if msg.chars().count() > 110 {
                     msg.chars().take(107).collect::<String>() + "..."
                 } else {
@@ -198,4 +228,30 @@ pub fn tail(logs: Arc<Logs>, idx: usize, path_fn: impl Fn() -> Option<PathBuf> +
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_error_skips_noise_and_stack_frames() {
+        let logs = Logs::default();
+        for l in [
+            "[Error  :  Some Mod] It broke [badly] here",
+            "   at Some.Mod.Run()",
+            "[Info   :     Other] Finished with 0 errors, no exception",
+            "[Error  :     Unity] Trying to reload asset from disk that is not stored on disk",
+            "[Fika Hub] Headless exited.",
+        ] {
+            logs.push_line(HEADLESS, l.into());
+        }
+        assert_eq!(logs.last_error(HEADLESS).as_deref(), Some("It broke [badly] here"));
+
+        logs.push_line(SERVER, "[2026-12-24 09:17:46.737][Critical][A.B] No profile found".into());
+        logs.push_line(SERVER, "[2026-12-24 09:17:46.738][Critical][A.B]    at A.B.C()".into());
+        assert_eq!(logs.last_error(SERVER).as_deref(), Some("No profile found"));
+        logs.mark_run(SERVER, "restart");
+        assert_eq!(logs.last_error(SERVER), None);
+    }
 }

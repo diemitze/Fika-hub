@@ -1,4 +1,5 @@
-import { $, $$ } from "./core.js";
+import { $, $$, state } from "./core.js";
+import { stepError } from "./console.js";
 
 // ============================ keyboard + focus ============================
 
@@ -11,7 +12,14 @@ document.addEventListener("keydown", (e) => {
 });
 
 const overlays = $$(".overlay");
-const CLOSERS = { modal: "modalNo", checks: "checksClose", statsOv: "statsClose", drawer: "drawerClose", setup: "setupDone", escapeOv: "escapeClose" };
+const CLOSERS = {
+  modal: "modalNo",
+  checks: "checksClose",
+  statsOv: "statsClose",
+  drawer: "drawerClose",
+  setup: "setupDone",
+  escapeOv: "escapeClose",
+};
 const layers = [];
 
 function syncOverlays() {
@@ -32,4 +40,8 @@ overlays.forEach((el) => overlayWatch.observe(el, { attributes: true, attributeF
 document.addEventListener("keydown", (e) => {
   const top = layers.at(-1)?.el;
   if (e.key === "Escape" && top) $(CLOSERS[top.id]).click();
+  if (e.key === "F8" && !top && state.page === "console") {
+    e.preventDefault();
+    stepError(e.shiftKey ? -1 : 1);
+  }
 });

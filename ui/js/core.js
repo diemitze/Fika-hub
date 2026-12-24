@@ -37,6 +37,7 @@ export const state = {
   hist: { server: [], headless: [], game: [] },
   logs: [[], [], []],
   issues: [],
+  logOpen: [null, null, null],
   minimized: false,
   logSeq: [-1, -1, -1],
   logErr: [0, 0, 0],

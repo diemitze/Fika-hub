@@ -377,6 +377,14 @@
             <button class="ghost sm issues-btn" id="issuesBtn" title="Errors in this run, grouped">
               Issues <span class="count" id="issuesCount">0</span>
             </button>
+            <div class="err-step">
+              <button class="ghost sm" id="errPrev" title="Previous error (Shift+F8)">
+                <svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+              </button>
+              <button class="ghost sm" id="errNext" title="Next error (F8)">
+                <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+            </div>
             <select class="select" id="logRun" title="Each restart starts a new run">
               <option value="current">Current run</option>
             </select>
@@ -411,8 +419,8 @@
           <div class="console-foot">
             <label class="toggle"><input type="checkbox" id="logFollow" checked /><span></span>Follow</label>
             <label class="toggle"><input type="checkbox" id="logWrap" /><span></span>Wrap</label>
-            <label class="toggle" title="Hides [Client Request] and [WebSocket Request] lines. Saved logs keep them."
-              ><input type="checkbox" id="logQuiet" /><span></span>Hide requests</label
+            <label class="toggle" title="Hides request lines and errors known to be harmless. Saved logs keep them."
+              ><input type="checkbox" id="logNoise" checked /><span></span>Hide noise</label
             >
             <label class="toggle" title="Masks IP addresses and 24 character profile or item ids in the view, Copy and Save"
               ><input type="checkbox" id="logMask" checked /><span></span>Hide IPs and IDs</label
@@ -421,7 +429,7 @@
             <div class="spacer"></div>
             <button class="ghost sm" id="logOpen">Open folder</button>
             <button class="ghost sm" id="logCopy" title="Copies the lines shown">Copy</button>
-            <button class="ghost sm" id="logSave" title="Saves up to the last 6000 lines, unfiltered">Save</button>
+            <button class="ghost sm" id="logSave" title="Saves the whole log, unfiltered">Save</button>
             <button class="ghost sm" id="logClear">Clear</button>
           </div>
         </section>
@@ -559,6 +567,7 @@
             <div class="card hist-card">
               <div class="card-head">
                 <h3>Profile backups</h3>
+                <span class="muted small" id="bkTotal"></span>
                 <div class="spacer"></div>
                 <div class="seg mini" id="bkFilter">
                   <button data-src="all" class="on">All</button>
@@ -690,8 +699,11 @@
                 <span class="toggle"><input type="checkbox" data-set="backupOnLaunch" /><span></span></span
               ></label>
               <div class="set-toggle">
-                <div><b>Automatic backups kept</b><small>Manual ones and ones made before a restore are never removed.</small></div>
-                <input class="text-in num" type="number" min="1" max="500" data-set-val="backupKeep" />
+                <div>
+                  <b>Newest automatic backups kept</b
+                  ><small>Then one a day for a week and one a week for a month. Manual ones always stay.</small>
+                </div>
+                <input class="text-in num" type="number" min="1" max="100" data-set-val="backupRecent" />
               </div>
             </div>
 

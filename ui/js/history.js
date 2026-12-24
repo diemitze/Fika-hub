@@ -93,7 +93,8 @@ $("histClear").onclick = async () => {
 };
 
 const BK_REASON = { launch: "Before launch", manual: "Manual", "before restore": "Before a restore", spt: "SPT" };
-state.bk = { list: [], sel: null, picked: new Set(), src: "all" };
+state.bk = { list: [], sel: null, picked: new Set(), src: "all", open: new Set() };
+const BK_PER_DAY = 2;
 
 async function loadBackups() {
   state.bk.list = await invoke("backup_list").catch(() => []);
@@ -106,16 +107,30 @@ const bkKey = (b) => b.source + ":" + b.id;
 function renderBackups() {
   const { list, sel, src } = state.bk;
   const shown = list.filter((b) => src === "all" || b.source === src);
-  let day = "";
+  const size = shown.reduce((n, b) => n + b.profiles.reduce((m, p) => m + p.size, 0), 0);
+  $("bkTotal").textContent = shown.length ? `${plural(shown.length, "backup")}, ${bytes(size)}` : "";
+  const dayOf = (b) => new Date(b.created * 1000).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  const perDay = new Map();
+  for (const b of shown) perDay.set(dayOf(b), (perDay.get(dayOf(b)) || 0) + 1);
+  let day = "",
+    nth = 0;
   const rows = [];
   for (const b of shown) {
     const d = new Date(b.created * 1000);
-    const dayText = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const dayText = dayOf(b);
+    const open = state.bk.open.has(dayText);
     if (dayText !== day) {
       day = dayText;
-      rows.push(`<div class="bk-day">${esc(dayText)}</div>`);
+      nth = 0;
+      const extra = perDay.get(dayText) - BK_PER_DAY;
+      const more =
+        extra > 0
+          ? `<button class="textbtn small" data-bk-day="${esc(dayText)}">${open ? "Show fewer" : `Show ${extra} more`}</button>`
+          : "";
+      rows.push(`<div class="bk-day">${esc(dayText)}${more}</div>`);
     }
     const on = bkKey(b) === sel;
+    if (nth++ >= BK_PER_DAY && !open && !on) continue;
     const players = b.profiles.filter((p) => !p.headless);
     const who = players.map((p) => `${esc(p.nickname)} <span>Lv ${p.level}</span>`).join(", ") || "Headless only";
     rows.push(`<div class="bk-row ${on ? "sel" : ""}" data-bk="${esc(bkKey(b))}" role="button" tabindex="0">
@@ -154,6 +169,14 @@ function renderBackups() {
         state.bk.sel = key;
         const b = list.find((x) => bkKey(x) === key);
         state.bk.picked = new Set(b.profiles.map((p) => p.id));
+        renderBackups();
+      }),
+  );
+  $$("[data-bk-day]").forEach(
+    (btn) =>
+      (btn.onclick = () => {
+        const d = btn.dataset.bkDay;
+        state.bk.open.has(d) ? state.bk.open.delete(d) : state.bk.open.add(d);
         renderBackups();
       }),
   );
