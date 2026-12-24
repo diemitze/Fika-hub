@@ -1,6 +1,7 @@
 import { $, ACTIVITY, invoke, state } from "./core.js";
 import { avatarHtml, dur, esc, mapName, setHtml } from "./helpers.js";
 import { countTo } from "./install.js";
+import { paintScene } from "./scenes.js";
 import { paintHero, terminalRaid } from "./terminal.js";
 
 // ============================ lobby ============================
@@ -10,7 +11,7 @@ export async function pollLobby() {
   if (lobbyBusy) return;
   lobbyBusy = true;
   try {
-    renderLobby(state.status?.portOpen ? await invoke("lobby", { session: state.profileId }).catch(() => null) : null);
+    renderLobby(await invoke("lobby", { session: state.profileId }).catch(() => null));
   } finally {
     lobbyBusy = false;
   }
@@ -27,6 +28,20 @@ function noteArrivals(players) {
   seenBaseline = true;
 }
 
+// two raids can share a map, so the map only decides when the raid id is unknown
+export function isInRaid(p, r, raids) {
+  if (p.activity !== 1) return false;
+  if (p.matchId && raids.some((x) => x.id === p.matchId)) return r.id === p.matchId;
+  return (p.location || "").toLowerCase() === r.location.toLowerCase();
+}
+
+export function raidParty(r, l) {
+  const host = r.host || "?";
+  const mates = l.players.filter((p) => isInRaid(p, r, l.raids) && p.nickname !== host);
+  const shown = [host, ...mates.map((p) => p.nickname)].slice(0, 4);
+  return { host, shown, more: Math.max(0, (r.players || 0) - shown.length) };
+}
+
 export function playerStatus(p, raids) {
   if (p.activity === 1) {
     const raid = (raids || []).find((r) => r.id && r.id === p.matchId);
@@ -41,6 +56,8 @@ export function playerStatus(p, raids) {
 }
 
 function renderLobby(l) {
+  const away = !!state.settings?.serverAddress && ["join", "headless"].includes(state.mode);
+  const down = away ? "The server isn't answering." : "Start the server to see raids.";
   state.lobby = l;
   paintHero(l);
   const raids = l?.raids || [];
@@ -56,16 +73,18 @@ function renderLobby(l) {
         .map((r) => {
           const cls = r.status === 0 ? "loading" : r.status === 2 ? "done" : "";
           const st = ["Loading", "In raid", "Finished"][r.status] || "Unknown";
-          const host = r.host || "?";
-          const mates = players.filter((p) => p.activity === 1 && p.location === r.location && p.nickname !== host);
-          const shown = [host, ...mates.map((p) => p.nickname)].slice(0, 4);
-          const more = Math.max(0, (r.players || 0) - shown.length);
+          const { shown, more } = raidParty(r, l);
           const tip = (n, i) => esc(n) + (i === 0 ? (r.headless ? " (headless host)" : " (host)") : "");
           const stack =
             shown
-              .map((n, i) => `<span class="who-avatar av${i === 0 && r.headless ? " hl-host" : ""}" title="${tip(n, i)}">${avatarHtml()}</span>`)
+              .map(
+                (n, i) =>
+                  `<span class="who-avatar av${i === 0 && r.headless ? " hl-host" : ""}" title="${tip(n, i)}">${avatarHtml()}</span>`,
+              )
               .join("") + (more ? `<span class="who-avatar av-more">+${more}</span>` : "");
-          if (r.location.toLowerCase() === "terminal") return terminalRaid(r, shown, more, players);
+          // while live the banner already shows the Terminal card
+          if (r.location.toLowerCase() === "terminal" && !document.body.classList.contains("is-live"))
+            return terminalRaid(r, shown, more, players);
           return `<div class="lobby-raid ${cls}">
           <span class="rdot"></span>
           <b>${esc(mapName(r.location))}</b>
@@ -75,8 +94,11 @@ function renderLobby(l) {
         </div>`;
         })
         .join("")
-    : `<div class="empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${l?.online ? "No raids running." : "Start the server to see raids."}</div>`;
+    : `<div class="empty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${l?.online ? "No raids running." : down}</div>`;
   setHtml($("raidList"), raidRows);
+  $("raidList")
+    .querySelectorAll(".tm-scene")
+    .forEach((el) => paintScene(el, "terminal"));
 
   const playerRows = players.length
     ? players

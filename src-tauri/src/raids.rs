@@ -92,6 +92,7 @@ fn watch_players(core: &Core, t: &mut Tracker, lobby: Option<&fika::Lobby>) {
         let left: Vec<&String> = before.difference(&now).collect();
         let open = crate::notify::Open::Dashboard;
         if !joined.is_empty() {
+            crate::history::record("player_join", json!({ "names": &joined }));
             let title = if joined.len() == 1 {
                 format!("{} connected", joined[0])
             } else {
@@ -101,6 +102,7 @@ fn watch_players(core: &Core, t: &mut Tracker, lobby: Option<&fika::Lobby>) {
             crate::notify::alert(core, crate::notify::Kind::Players, &title, &body, open);
         }
         if !left.is_empty() {
+            crate::history::record("player_leave", json!({ "names": &left }));
             let title = if left.len() == 1 {
                 format!("{} disconnected", left[0])
             } else {
@@ -206,11 +208,7 @@ fn tick(core: &Core) {
         }
         live.peak_players = live.peak_players.max(r.players);
         if let Some(l) = &lobby {
-            for p in l.players.iter().filter(|p| p.activity == 1) {
-                let here = p.location.as_deref().is_some_and(|loc| loc.eq_ignore_ascii_case(&r.location));
-                if !here {
-                    continue;
-                }
+            for p in l.players.iter().filter(|p| l.is_in(p, r)) {
                 live.players.insert(p.nickname.clone());
                 if let Some(pr) = t.snaps.get(&p.nickname) {
                     live.before.entry(pr.id.clone()).or_insert_with(|| pr.clone());

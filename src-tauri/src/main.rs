@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod art;
 mod backups;
 mod configs;
 mod diagnostics;
@@ -642,18 +643,36 @@ async fn profile_stats(core: Ctx<'_>, id: String) -> Result<profile_detail::Deta
 #[tauri::command]
 async fn lobby(core: Ctx<'_>, session: Option<String>) -> Result<fika::Lobby, String> {
     let s = core.settings.lock().unwrap().clone();
-    let Some(host) = host_dir(&s) else {
-        return Ok(fika::Lobby::default());
-    };
-    let port = install::server_port(&host);
-    if !install::port_listening(port) {
+    let mode = s.launch_mode.as_str();
+    let host = host_dir(&s);
+    let remote = remote_mode(mode) && !s.server_address.trim().is_empty();
+    if !remote && !host.as_deref().is_some_and(|h| install::port_listening(install::server_port(h))) {
         return Ok(fika::Lobby::default());
     }
+    // a remote server's version can't be read here, but the install that joins it has to match
+    let version_of = if remote {
+        [s.player_dir.as_ref().map(PathBuf::from), headless_dir(&s), host]
+            .into_iter()
+            .flatten()
+            .find(|d| install::spt_version(d).is_some())
+    } else {
+        host
+    };
     let session = session
-        .filter(|x| !x.is_empty())
-        .or_else(|| profiles::headless_ids(&host).into_iter().next())
+        .filter(|x| !x.is_empty() && mode != "headless")
+        .or_else(|| headless_id(&s, mode))
         .unwrap_or_default();
-    Ok(fika::lobby(&core.http, port, &session, install::shuffles_bodies(&host)).await)
+    let shuffled = version_of.as_deref().is_some_and(install::shuffles_bodies);
+    Ok(fika::lobby(&core.http, &server_base(&s), &session, shuffled).await)
+}
+
+#[tauri::command]
+async fn map_art(core: Ctx<'_>, map: String) -> Result<Option<String>, String> {
+    let s = core.settings.lock().unwrap().clone();
+    Ok([host_dir(&s), s.player_dir.as_ref().map(PathBuf::from), headless_dir(&s)]
+        .into_iter()
+        .flatten()
+        .find_map(|d| art::map_art(&d, &map)))
 }
 
 fn server_base(s: &Settings) -> String {
@@ -886,6 +905,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             boot,
+            map_art,
             set_dir,
             pick_folder,
             save_settings,

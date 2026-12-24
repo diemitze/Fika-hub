@@ -1,6 +1,7 @@
 import { $, $$, invoke, state } from "./core.js";
 import { ago, avatarHtml, dur, esc, rankName, setHtml } from "./helpers.js";
 import { plural } from "./launch.js";
+import { paintLive } from "./live.js";
 
 // ============================ terminal + escapes ============================
 
@@ -79,6 +80,7 @@ export function paintHero(lobby) {
   }
   $("heroTitle").textContent = title;
   $("heroSub").textContent = sub;
+  paintLive(lobby, { title, sub });
 }
 
 // Terminal gets its own card in the raid list
@@ -97,11 +99,10 @@ export function terminalRaid(r, names, more, players) {
     })
     .join("");
   return `<div class="terminal-raid">
-    <div class="tm-scene" aria-hidden="true"><i class="tm-sun"></i><i class="tm-port"></i><i class="tm-sea"></i><i class="tm-sea back"></i></div>
+    <div class="tm-scene map-scene" aria-hidden="true"></div>
     <div class="tm-head"><b>Terminal</b><em>${mins ? mins + "m" : "just arrived"}</em></div>
     <p>${title}</p>
     <div class="tm-party">${party}${more ? `<div class="tm-who"><b>+${more}</b></div>` : ""}</div>
-    <div class="tm-route"><span>Tarkov</span><i></i><span>Out</span></div>
   </div>`;
 }
 
@@ -143,7 +144,12 @@ function startSky() {
   const W = (cv.width = cv.clientWidth),
     H = (cv.height = cv.clientHeight),
     sea = H * 0.72;
-  const embers = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.8 + 0.4, v: Math.random() * 0.5 + 0.15 }));
+  const embers = Array.from({ length: 90 }, () => ({
+    x: Math.random() * W,
+    y: Math.random() * H,
+    r: Math.random() * 1.8 + 0.4,
+    v: Math.random() * 0.5 + 0.15,
+  }));
   const tint = getComputedStyle($("escapeOv")).getPropertyValue("--end").trim();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const t0 = performance.now();

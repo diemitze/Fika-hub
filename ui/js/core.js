@@ -18,6 +18,7 @@ export const MAPS = {
   sandbox: "Ground Zero",
   sandbox_high: "Ground Zero 21+",
   labyrinth: "Labyrinth",
+  terminal: "Terminal",
 };
 export const ACTIVITY = ["In menu", "In raid", "In stash", "In hideout", "On the flea"];
 export const MODE_TEXT = { full: "Full stack", host: "Host only", join: "Game only", headless: "Headless only" };

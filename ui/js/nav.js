@@ -9,6 +9,7 @@ import { loadRaids } from "./raids.js";
 import { loadHistory } from "./history.js";
 import { loadNextRestart } from "./setting-values.js";
 import { loadModPages } from "./modpages.js";
+import { pollFeed } from "./feed.js";
 
 // ============================ window + nav ============================
 
@@ -57,6 +58,7 @@ export function goto(page) {
     loadConnection();
     loadNextRestart();
   }
+  if (page === "dashboard") pollFeed();
   if (page === "history") loadHistory();
   if (page === "raids") loadRaids();
   if (page === "modpages") loadModPages();

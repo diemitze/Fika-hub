@@ -101,6 +101,21 @@
       <main>
         <!-- ======================= DASHBOARD ======================= -->
         <section class="page active" id="page-dashboard">
+          <div class="live-hero" id="liveHero">
+            <div id="liveScene" class="map-scene" aria-hidden="true"></div>
+            <div class="live-top">
+              <div class="live-text">
+                <span class="live-kick" id="liveKick"></span>
+                <h1 id="liveTitle"></h1>
+                <p id="liveSub"></p>
+              </div>
+              <div class="live-clock" id="liveClock" hidden><b id="liveTime"></b><small>in raid</small></div>
+            </div>
+            <div id="liveTerm"></div>
+            <div class="live-raids" id="liveRaids" hidden></div>
+            <div class="squad" id="liveSquad"></div>
+          </div>
+
           <div class="command card">
             <div class="hero">
               <h1 id="heroTitle">Ready when you are</h1>
@@ -219,9 +234,20 @@
                 <button class="ghost sm" data-goto-log="2">Log</button>
               </div>
             </div>
+
+            <button class="stop-all" id="btnStopLive">Stop all</button>
           </div>
 
           <div class="lower">
+            <div class="card feed">
+              <div class="card-head">
+                <h3>This session</h3>
+                <div class="spacer"></div>
+                <span class="muted small" id="feedSince"></span>
+              </div>
+              <div class="feed-list" id="feedList"></div>
+            </div>
+
             <div class="card lobby">
               <div class="card-head">
                 <h3>Raids</h3>
@@ -269,6 +295,10 @@
                   <small>Tarcoins</small>
                   <b id="opCoins">0</b>
                 </div>
+              </div>
+              <div class="op-form" id="opForm" hidden>
+                <small id="opFormText"></small>
+                <div class="form-bar" id="opFormBar"></div>
               </div>
               <div class="op-hero">
                 <div class="op-tile"><small>Survival</small><b class="ok" id="opSr">-</b><span id="opRaids">0 raids</span></div>
@@ -755,7 +785,9 @@
 
             <div class="card set-card">
               <h3>Game cache</h3>
-              <p class="muted small">Clears EFT's temp files, the same as "Clean temp files" in the SPT launcher. Fixes stale icons and odd loading problems.</p>
+              <p class="muted small">
+                Clears EFT's temp files, the same as "Clean temp files" in the SPT launcher. Fixes stale icons and odd loading problems.
+              </p>
               <button class="ghost sm" id="clearCache">Clear cache</button>
             </div>
 

@@ -7,6 +7,8 @@ import "./profile.js";
 import "./launch.js";
 import "./status.js";
 import "./lobby.js";
+import "./live.js";
+import "./feed.js";
 import "./notifications.js";
 import "./console.js";
 import "./issues.js";

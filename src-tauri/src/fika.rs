@@ -113,12 +113,24 @@ pub struct Lobby {
     pub raids: Vec<Raid>,
 }
 
+impl Lobby {
+    /// Two raids can run on the same map, so the map only decides when the raid id is unknown.
+    pub fn is_in(&self, p: &Player, r: &Raid) -> bool {
+        if p.activity != 1 {
+            return false;
+        }
+        if !p.match_id.is_empty() && self.raids.iter().any(|x| x.id == p.match_id) {
+            return r.id == p.match_id;
+        }
+        p.location.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(&r.location))
+    }
+}
+
 fn is_headless_name(s: &str) -> bool {
     s.to_lowercase().starts_with("headless_")
 }
 
-pub async fn lobby(http: &reqwest::Client, port: u16, session: &str, shuffled: bool) -> Lobby {
-    let base = format!("https://127.0.0.1:{port}");
+pub async fn lobby(http: &reqwest::Client, base: &str, session: &str, shuffled: bool) -> Lobby {
     let (presence, raids, version) = tokio::join!(
         call(http, format!("{base}/fika/presence/get"), session, None, shuffled),
         call(http, format!("{base}/fika/location/raids"), session, Some("{}"), shuffled),

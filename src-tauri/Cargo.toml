@@ -15,6 +15,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 reqwest = { version = "0.12" }
 tokio = { version = "1", features = ["macros"] }
 flate2 = "1"
+base64 = "0.22"
 sysinfo = "0.33"
 winreg = "0.52"
 tauri-winrt-notification = "0.7"

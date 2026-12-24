@@ -22,8 +22,8 @@ export function paintXp(bar, meta, p) {
 }
 
 $("opMore").onclick = () => state.profileId && openStats(state.profileId);
-$("playerList").onclick = (e) => {
-  const row = e.target.closest(".player[data-nick]");
+$("playerList").onclick = $("liveSquad").onclick = (e) => {
+  const row = e.target.closest("[data-nick]");
   if (!row) return;
   const nick = row.dataset.nick.toLowerCase();
   const live = (state.lobby?.players || []).find((x) => x.nickname.toLowerCase() === nick);
@@ -60,7 +60,10 @@ function barList(title, bars, cls) {
   if (!bars.length) return "";
   const max = Math.max(...bars.map((b) => b.value), 1);
   return `<div class="st-card"><h4>${title}</h4>${bars
-    .map((b) => `<div class="st-bar ${cls || ""}"><span>${esc(b.label)}</span><div><i style="width:${(b.value / max) * 100}%"></i></div><b>${esc(b.text)}</b></div>`)
+    .map(
+      (b) =>
+        `<div class="st-bar ${cls || ""}"><span>${esc(b.label)}</span><div><i style="width:${(b.value / max) * 100}%"></i></div><b>${esc(b.text)}</b></div>`,
+    )
     .join("")}</div>`;
 }
 
@@ -120,16 +123,20 @@ function renderStats(d, live) {
   const q = d.quests;
   const fav = d.favourite;
 
-  const kills = d.lastRaid.slice(0, 8).map(
-    (k) => `<div class="st-row two"><div><b>${esc(k.name)}</b><small>${k.level ? "Lv " + k.level + " " : ""}${esc(k.side === "Savage" ? "Scav" : k.side)}${k.map ? " · " + esc(mapName(k.map)) : ""}</small></div><div class="r"><b>${Math.round(k.distance)} m</b><small>${esc(k.weapon || "?")} · ${esc(k.bodyPart)}</small></div></div>`
-  );
+  const kills = d.lastRaid
+    .slice(0, 8)
+    .map(
+      (k) =>
+        `<div class="st-row two"><div><b>${esc(k.name)}</b><small>${k.level ? "Lv " + k.level + " " : ""}${esc(k.side === "Savage" ? "Scav" : k.side)}${k.map ? " · " + esc(mapName(k.map)) : ""}</small></div><div class="r"><b>${Math.round(k.distance)} m</b><small>${esc(k.weapon || "?")} · ${esc(k.bodyPart)}</small></div></div>`,
+    );
   const raids = d.raidHistory.map((r) => {
     const cls = r.outcome === "survived" ? "ok" : r.outcome === "died" ? "bad" : "";
     const bits = [r.outcome || "", r.kills ? r.kills + " kills" : "", r.xp ? human(r.xp) + " XP" : ""].filter(Boolean).join(" · ");
     return `<div class="st-row two"><div><b><i class="dot ${cls}"></i>${esc(mapName(r.map))}</b><small>${esc(bits || "no result")}</small></div><div class="r"><small>${r.end ? when(r.end) : ""}</small></div></div>`;
   });
   const wins = a.recent.map(
-    (x) => `<div class="st-row two"><div><b>${esc(x.name)}</b><small>${esc(x.rarity)}</small></div><div class="r"><small>${when(x.when)}</small></div></div>`
+    (x) =>
+      `<div class="st-row two"><div><b>${esc(x.name)}</b><small>${esc(x.rarity)}</small></div><div class="r"><small>${when(x.when)}</small></div></div>`,
   );
 
   return `

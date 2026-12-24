@@ -65,7 +65,7 @@ pub(crate) fn lobby(core: &Core) -> Option<fika::Lobby> {
         .or(s.last_profile.clone())
         .unwrap_or_default();
     let shuffled = install::shuffles_bodies(&host);
-    let l = tauri::async_runtime::block_on(fika::lobby(&core.http, port, &session, shuffled));
+    let l = tauri::async_runtime::block_on(fika::lobby(&core.http, &format!("https://127.0.0.1:{port}"), &session, shuffled));
     l.online.then_some(l)
 }
 

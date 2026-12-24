@@ -11,6 +11,7 @@ import { loadConfigRoots } from "./configs.js";
 import { setCfgView } from "./config-form.js";
 import { paintInstall, refreshHealth } from "./install.js";
 import { loadRaids } from "./raids.js";
+import { pollFeed } from "./feed.js";
 import { applySettingValues } from "./setting-values.js";
 
 // ============================ boot + setup ============================
@@ -34,10 +35,12 @@ export async function boot() {
   refreshHealth();
   every(30000, Infinity, () => !state.status?.active && refreshHealth());
   loadConnection();
+  pollFeed();
   pollStatus();
   every(1000, 5000, pollStatus);
   // slower only, the backend drops lines if the UI falls too far behind
   every(500, 1500, pollLogs);
+  pollLobby();
   every(3000, 15000, pollLobby);
   pollEscapes();
   every(5000, 15000, pollEscapes);

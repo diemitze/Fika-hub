@@ -122,9 +122,11 @@ function paintNode(el, p, key, s) {
       ? "Starting…"
       : p.running
         ? p.owned
-          ? "Online"
+          ? "Online" + (key === "headless" && s.restarts ? ` · ${s.restarts} restart${s.restarts === 1 ? "" : "s"}` : "")
           : "Running elsewhere"
-        : "Offline";
+        : key === "server" && s.active && state.lobby?.online
+          ? "On another PC"
+          : "Offline";
   el.querySelector(".v-up").textContent = p.running ? dur(p.uptime) : "-";
   el.querySelector(".v-cpu").textContent = p.running ? Math.round(p.cpu) + "%" : "-";
   el.querySelector(".v-ram").textContent = p.running ? bytes(p.ram) : "-";

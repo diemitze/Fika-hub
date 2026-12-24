@@ -35,7 +35,7 @@ function raidPlayersHtml(players) {
       if (typeof p === "string") return `<span class="rp">${esc(p)}</span>`;
       const bits = [];
       if (p.kills) bits.push(plural(p.kills, "kill"));
-      if (p.bossKills) bits.push(plural(p.bossKills, "boss"));
+      if (p.bossKills) bits.push(plural(p.bossKills, "boss kill"));
       if (p.xp) bits.push(human(p.xp) + " XP");
       return `<span class="rp"><b>${esc(p.name)}</b>${p.outcome ? `<span class="out ${p.outcome}">${p.outcome}</span>` : ""}${bits.length ? `<span class="muted">${bits.join(" · ")}</span>` : ""}</span>`;
     })
