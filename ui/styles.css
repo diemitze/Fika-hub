@@ -3896,20 +3896,6 @@ button:focus-visible,
     radial-gradient(900px 220px at 75% 130%, rgba(110, 139, 255, 0.14), transparent 70%), linear-gradient(180deg, var(--panel), var(--bg-2));
   transition: background 0.6s;
 }
-/* port skyline on the horizon, kept behind the controls */
-.command::after {
-  content: "";
-  position: absolute;
-  right: 260px;
-  top: 14px;
-  width: 340px;
-  height: 46px;
-  background: var(--line-2);
-  opacity: 0.7;
-  pointer-events: none;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 46'%3E%3Cpath d='M0 46V44H340V46ZM14 44V30H22V26H30V30H44V44ZM50 44V20H54V8H56V20H60V44ZM66 44V34H104V44ZM236 44V32L250 28V32L264 28V32L278 28V44ZM286 44V22H306V44ZM312 44V36H330V44Z'/%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' d='M128 44L136 10L144 44M132 27H140M136 10V3M112 12H178M136 3L112 12M136 3L178 12M168 12V24M184 44L190 18L196 44M172 20H224M190 18V12M190 12L172 20M190 12L224 20M214 20V30'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-}
 .hero {
   grid-column: 1 / -1;
   min-width: 0;
@@ -3937,9 +3923,6 @@ button:focus-visible,
 }
 .at-terminal .hero h1 {
   color: var(--gold);
-}
-.at-terminal .command::after {
-  background: var(--gold);
 }
 @keyframes terminalPulse {
   50% {
@@ -4506,6 +4489,7 @@ body:not(.is-live) .feed,
 }
 .is-live .node:is(:hover, :focus-within) .node-stats {
   opacity: 0;
+  visibility: hidden;
 }
 .stop-all {
   border: 1px solid rgba(255, 95, 95, 0.4);
